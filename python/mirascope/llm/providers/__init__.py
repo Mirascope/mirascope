@@ -14,6 +14,7 @@ stub_module_if_missing("mirascope.llm.providers.google", "google")
 stub_module_if_missing("mirascope.llm.providers.groq", "openai")
 stub_module_if_missing("mirascope.llm.providers.mlx", "mlx")
 stub_module_if_missing("mirascope.llm.providers.minimax", "openai")
+stub_module_if_missing("mirascope.llm.providers.morse", "openai")
 stub_module_if_missing("mirascope.llm.providers.openai", "openai")
 stub_module_if_missing("mirascope.llm.providers.openrouter", "openai")
 stub_module_if_missing("mirascope.llm.providers.requesty", "openai")
@@ -37,6 +38,7 @@ from .minimax import MiniMaxModelId, MiniMaxProvider
 from .mirascope import MirascopeProvider
 from .mlx import MLXModelId, MLXProvider
 from .model_id import ModelId
+from .morse import MorseProvider
 from .ollama import OllamaProvider
 from .openai import (
     OpenAIModelId,
@@ -72,6 +74,7 @@ __all__ = [
     "MiniMaxProvider",
     "MirascopeProvider",
     "ModelId",
+    "MorseProvider",
     "OllamaProvider",
     "OpenAIModelId",
     "OpenAIProvider",

@@ -17,6 +17,7 @@ from .groq import GroqProvider
 from .minimax import MiniMaxProvider
 from .mirascope import MirascopeProvider
 from .mlx import MLXProvider
+from .morse import MorseProvider
 from .ollama import OllamaProvider
 from .openai import OpenAIProvider
 from .openai.completions.provider import OpenAICompletionsProvider
@@ -88,6 +89,9 @@ DEFAULT_AUTO_REGISTER_SCOPES: dict[str, Sequence[ProviderDefault]] = {
     "minimax/": [
         ProviderDefault("minimax", "MINIMAX_API_KEY"),
     ],
+    "morse/": [
+        ProviderDefault("morse", "MORSE_API_KEY"),
+    ],
     "openrouter/": [
         ProviderDefault("openrouter", "OPENROUTER_API_KEY"),
     ],
@@ -156,6 +160,8 @@ def provider_singleton(
             return MirascopeProvider(api_key=api_key, base_url=base_url)
         case "mlx":  # pragma: no cover (MLX is only available on macOS)
             return MLXProvider()
+        case "morse":
+            return MorseProvider(api_key=api_key, base_url=base_url)
         case "ollama":
             return OllamaProvider(api_key=api_key, base_url=base_url)
         case "openai":

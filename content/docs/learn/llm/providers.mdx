@@ -32,6 +32,7 @@ Mirascope includes several built-in providers:
 | MiniMax | `llm.providers.MiniMaxProvider` | `minimax/` | `MINIMAX_API_KEY` |
 | Mirascope | `llm.providers.MirascopeProvider` | `anthropic/`, `google/`, `openai/` | `MIRASCOPE_API_KEY` |
 | MLX | `llm.providers.MLXProvider` | `mlx-community/` | — |
+| Morse | `llm.providers.MorseProvider` | `morse/` | `MORSE_API_KEY` |
 | Ollama | `llm.providers.OllamaProvider` | `ollama/` | `OLLAMA_BASE_URL` |
 | OpenAI | `llm.providers.OpenAIProvider` | `openai/` | `OPENAI_API_KEY` |
 | Requesty | `llm.providers.RequestyProvider` | `requesty/` | `REQUESTY_API_KEY` |
@@ -61,6 +62,8 @@ For Atlas Cloud, use a model ID with the `atlascloud/` prefix, such as `atlasclo
 For Cheaper Inference, use a model ID with the `cheaperinference/` prefix, such as `cheaperinference/gpt-5.4-mini`. Mirascope sends the remaining model ID to Cheaper Inference's OpenAI-compatible API.
 
 For Groq, use a model ID with the `groq/` prefix, such as `groq/llama-3.3-70b-versatile` or `groq/openai/gpt-oss-120b`. Mirascope sends the remaining model ID to Groq's OpenAI-compatible API.
+
+For [Morse](https://trymorse.ai/inference?src=gh-mirascope), a private API whose catalog includes uncensored open-weight models, use a model ID with the `morse/` prefix, such as `morse/z-ai/glm-5.3-flash-uncensored` or `morse/qwen/qwen3.8-27b`. Mirascope sends the remaining model ID to Morse's OpenAI-compatible API.
 
 For Requesty, use a model ID with the `requesty/` prefix, such as `requesty/openai/gpt-4o-mini`. Mirascope sends the remaining model ID to Requesty's OpenAI-compatible router. You can also register Requesty for another scope with `llm.register_provider("requesty", scope="openai/")`.
 
@@ -170,6 +173,7 @@ These provider IDs are available:
 | `"minimax"` | MiniMax API |
 | `"mirascope"` | Use the Mirascope Router to access many providers seamlessly |
 | `"mlx"` | MLX models on Apple Silicon |
+| `"morse"` | Morse API |
 | `"ollama"` | Ollama local server |
 | `"openai:completions"` | Force OpenAI Completions API |
 | `"openai:responses"` | Force OpenAI Responses API |
