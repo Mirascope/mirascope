@@ -72,13 +72,32 @@ describe("Audio", () => {
     });
 
     it("creates audio from AAC bytes", () => {
-      // AAC ADTS: FF Fx
+      // AAC ADTS: FF F1
       const aacData = new Uint8Array([
         0xff, 0xf1, 0x50, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
       ]);
       const audio = Audio.fromBytes(aacData);
       expect(audio.source.mimeType).toBe("audio/aac");
     });
+
+    it.each([0xf0, 0xf1, 0xf8, 0xf9])(
+      "creates audio from ADTS AAC (%i)",
+      (header) => {
+        const data = new Uint8Array(12);
+        data.set([0xff, header, 0x50, 0x80]);
+        const audio = Audio.fromBytes(data);
+        expect(audio.source.mimeType).toBe("audio/aac");
+      },
+    );
+
+    it.each([0xf4, 0xf5, 0xf6, 0xf7, 0xfc, 0xfd, 0xfe, 0xff])(
+      "rejects MPEG Layer I/II (%i) instead of labeling it AAC",
+      (header) => {
+        const data = new Uint8Array(12);
+        data.set([0xff, header, 0x90]);
+        expect(() => Audio.fromBytes(data)).toThrow(/Unsupported audio type/);
+      },
+    );
 
     it("throws on oversized audio", () => {
       const bigData = new Uint8Array(MAX_AUDIO_SIZE + 1);
@@ -211,6 +230,21 @@ describe("inferAudioType", () => {
     ]);
     expect(inferAudioType(data)).toBe("audio/aac");
   });
+
+  it.each([0xf0, 0xf1, 0xf8, 0xf9])("detects ADTS AAC (%i)", (header) => {
+    const data = new Uint8Array(12);
+    data.set([0xff, header, 0x50, 0x80]);
+    expect(inferAudioType(data)).toBe("audio/aac");
+  });
+
+  it.each([0xf4, 0xf5, 0xf6, 0xf7, 0xfc, 0xfd, 0xfe, 0xff])(
+    "does not treat MPEG Layer I/II (%i) as AAC",
+    (header) => {
+      const data = new Uint8Array(12);
+      data.set([0xff, header, 0x90]);
+      expect(() => inferAudioType(data)).toThrow(/Unsupported audio type/);
+    },
+  );
 
   it("throws on data too small", () => {
     const data = new Uint8Array([0x52, 0x49]);
