@@ -13,6 +13,7 @@ KnownProviderId: TypeAlias = Literal[
     "minimax",  # MiniMax provider via MiniMaxProvider
     "mirascope",  # Mirascope Router provider via MirascopeProvider
     "mlx",  # Local inference powered by `mlx-lm`, via MLXProvider
+    "morse",  # Morse provider via MorseProvider
     "ollama",  # Ollama provider via OllamaProvider
     "openai",  # OpenAI provider via OpenAIProvider (prefers Responses routing when available)
     "openrouter",  # OpenRouter provider via OpenRouterProvider
@@ -30,6 +31,7 @@ OpenAICompletionsCompatibleProviderId: TypeAlias = Literal[
     "cheaperinference",  # Cheaper Inference (OpenAI-compatible)
     "groq",  # Groq (OpenAI-compatible)
     "minimax",  # MiniMax (OpenAI-compatible)
+    "morse",  # Morse (OpenAI-compatible)
     "ollama",  # Ollama (OpenAI-compatible)
     "openai",  # OpenAI via OpenAIProvider (routes to completions)
     "openai:completions",  # OpenAI Completions API directly

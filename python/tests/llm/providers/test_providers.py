@@ -107,6 +107,16 @@ def test_register_provider_minimax() -> None:
     assert provider.client.api_key == os.getenv("MINIMAX_API_KEY")
 
 
+def test_register_provider_morse() -> None:
+    """Test that register_provider('morse') returns same instance on multiple calls."""
+    provider = llm.register_provider("morse")
+    provider2 = llm.register_provider("morse")
+
+    assert isinstance(provider, llm.providers.MorseProvider)
+    assert provider is provider2
+    assert provider.client.api_key == os.getenv("MORSE_API_KEY")
+
+
 def test_register_provider_unknown_provider() -> None:
     """Test that register_provider raises ValueError for unknown providers."""
     with pytest.raises(ValueError, match="Unknown provider: 'unknown'"):

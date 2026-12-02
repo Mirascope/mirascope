@@ -411,6 +411,13 @@ class TestProviderStubs:
         # Should be importable without error
         assert GroqProvider is not None
 
+    def test_morse_provider_is_importable(self) -> None:
+        """Test that MorseProvider can be imported (will be real or stub)."""
+        from mirascope.llm.providers import MorseProvider
+
+        # Should be importable without error
+        assert MorseProvider is not None
+
     def test_cheaperinference_provider_is_importable(self) -> None:
         """Test that CheaperInferenceProvider can be imported (will be real or stub)."""
         from mirascope.llm.providers import CheaperInferenceProvider
