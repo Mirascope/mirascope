@@ -75,6 +75,38 @@ def test_backoff_with_jitter(
     assert mock_sleep[0] == pytest.approx(1.0)
 
 
+@pytest.mark.parametrize(
+    ("fraction", "expected_delays"), [(0.0, [0.5, 2.5]), (1.0, [1.5, 5.0])]
+)
+def test_backoff_with_jitter_respects_max_delay(
+    mock_provider: MockProvider,
+    mock_sleep: list[float],
+    monkeypatch: pytest.MonkeyPatch,
+    fraction: float,
+    expected_delays: list[float],
+) -> None:
+    """Jitter still varies the delays while respecting the configured maximum."""
+    monkeypatch.setattr(
+        "mirascope.llm.retries.utils.random.uniform",
+        lambda a, b: a + fraction * (b - a),
+    )
+    mock_provider.set_exceptions([SERVER_ERROR, SERVER_ERROR])
+
+    @llm.retry(
+        max_retries=2,
+        initial_delay=1.0,
+        backoff_multiplier=10.0,
+        max_delay=5.0,
+        jitter=0.5,
+    )
+    @llm.call("mock/test-model")
+    def greet() -> str:
+        return "Hello"
+
+    assert len(greet().retry_failures) == 2
+    assert mock_sleep == pytest.approx(expected_delays)
+
+
 @pytest.mark.asyncio
 async def test_async_backoff_delays_are_applied(
     mock_provider: MockProvider, mock_sleep: list[float]
