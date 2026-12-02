@@ -127,6 +127,42 @@ async def test_structured_stream_tool_mode_with_interleaved_regular_tool(
     assert response.parse() == Book(title="The Hobbit")
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
+@pytest.mark.parametrize(
+    ("formattable", "serialized", "expected"),
+    [
+        (bool, "false", False),
+        (int, "0", 0),
+        (float, "0.0", 0.0),
+        (str, '""', ""),
+        (list[str], "[]", []),
+    ],
+    ids=["bool", "int", "float", "str", "list"],
+)
+async def test_structured_stream_yields_falsy_primitive_values(
+    asynchronous: bool, formattable: object, serialized: str, expected: object
+) -> None:
+    """Falsy primitive outputs (False, 0, "", []) are yielded like any other value."""
+    chunks = [
+        llm.TextStartChunk(),
+        llm.TextChunk(delta=f'{{"output": {serialized}}}'),
+        llm.TextEndChunk(),
+    ]
+    format = llm.format(cast(Any, formattable), mode="json")
+
+    if asynchronous:
+        async_response = create_async_stream_response_with_format(
+            chunks=chunks, format=format
+        )
+        partials = [partial async for partial in async_response.structured_stream()]
+    else:
+        response = create_sync_stream_response_with_format(chunks=chunks, format=format)
+        partials = list(response.structured_stream())
+
+    assert partials == [expected]
+
+
 class TestStructuredStreamSync:
     """Test synchronous structured streaming."""
 

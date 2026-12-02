@@ -3,7 +3,7 @@
 from collections import deque
 from collections.abc import AsyncIterator, Iterator, Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Generic, Literal, TypeAlias, TypeVar
+from typing import TYPE_CHECKING, Any, Generic, Literal, TypeAlias, TypeVar, cast
 
 from ..content import (
     AssistantContentChunk,
@@ -642,8 +642,10 @@ class BaseSyncStreamResponse(BaseStreamResponse[ChunkIterator, ToolkitT, Formatt
 
         for chunk in self.chunk_stream():
             if chunk.type == "text_chunk":
-                partial = self.parse(partial=True)
-                if partial:
+                # `parse(partial=True)` returns None until the JSON can be parsed.
+                # Compare against None: a primitive output may be falsy (0, "").
+                partial = cast("Partial[FormattableT] | None", self.parse(partial=True))
+                if partial is not None:
                     yield partial
 
 
@@ -897,6 +899,8 @@ class BaseAsyncStreamResponse(
 
         async for chunk in self.chunk_stream():
             if chunk.type == "text_chunk":
-                partial = self.parse(partial=True)
-                if partial:
+                # `parse(partial=True)` returns None until the JSON can be parsed.
+                # Compare against None: a primitive output may be falsy (0, "").
+                partial = cast("Partial[FormattableT] | None", self.parse(partial=True))
+                if partial is not None:
                     yield partial
