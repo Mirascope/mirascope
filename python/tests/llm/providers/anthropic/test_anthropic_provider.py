@@ -209,6 +209,11 @@ def test_param_processing_thinking_by_level() -> None:
                 "encode_thoughts_as_text": False,
                 "thinking": {"type": "enabled", "budget_tokens": 9600},
             },
+            "xhigh": {
+                "max_tokens": 16000,
+                "encode_thoughts_as_text": False,
+                "thinking": {"type": "enabled", "budget_tokens": 9600},
+            },
             "max": {
                 "max_tokens": 16000,
                 "encode_thoughts_as_text": False,

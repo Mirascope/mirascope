@@ -333,13 +333,14 @@ class BaseOpenAICompletionsProvider(BaseProvider[OpenAI]):
         Returns:
             An `llm.StreamResponse` object for iterating over the LLM-generated content.
         """
+        feature_info = self._model_feature_info(model_id)
         input_messages, format, kwargs = _utils.encode_request(
             model_id=model_id,
             messages=messages,
             tools=toolkit,
             format=format,
             params=params,
-            feature_info=self._model_feature_info(model_id),
+            feature_info=feature_info,
             provider_id=self.id,
         )
         kwargs["model"] = self._model_name(model_id)
@@ -349,7 +350,10 @@ class BaseOpenAICompletionsProvider(BaseProvider[OpenAI]):
             stream_options={"include_usage": True},
         )
 
-        chunk_iterator = _utils.decode_stream(openai_stream)
+        chunk_iterator = _utils.decode_stream(
+            openai_stream,
+            interleaved_reasoning=feature_info.interleaved_reasoning,
+        )
 
         return StreamResponse(
             provider_id=self.id,
@@ -385,13 +389,14 @@ class BaseOpenAICompletionsProvider(BaseProvider[OpenAI]):
         Returns:
             An `llm.ContextStreamResponse` object for iterating over the LLM-generated content.
         """
+        feature_info = self._model_feature_info(model_id)
         input_messages, format, kwargs = _utils.encode_request(
             model_id=model_id,
             messages=messages,
             tools=toolkit,
             format=format,
             params=params,
-            feature_info=self._model_feature_info(model_id),
+            feature_info=feature_info,
             provider_id=self.id,
         )
         kwargs["model"] = self._model_name(model_id)
@@ -402,7 +407,10 @@ class BaseOpenAICompletionsProvider(BaseProvider[OpenAI]):
             stream_options={"include_usage": True},
         )
 
-        chunk_iterator = _utils.decode_stream(openai_stream)
+        chunk_iterator = _utils.decode_stream(
+            openai_stream,
+            interleaved_reasoning=feature_info.interleaved_reasoning,
+        )
 
         return ContextStreamResponse(
             provider_id=self.id,
@@ -436,13 +444,14 @@ class BaseOpenAICompletionsProvider(BaseProvider[OpenAI]):
         Returns:
             An `llm.AsyncStreamResponse` object for iterating over the LLM-generated content.
         """
+        feature_info = self._model_feature_info(model_id)
         input_messages, format, kwargs = _utils.encode_request(
             model_id=model_id,
             messages=messages,
             tools=toolkit,
             format=format,
             params=params,
-            feature_info=self._model_feature_info(model_id),
+            feature_info=feature_info,
             provider_id=self.id,
         )
         kwargs["model"] = self._model_name(model_id)
@@ -452,7 +461,10 @@ class BaseOpenAICompletionsProvider(BaseProvider[OpenAI]):
             stream_options={"include_usage": True},
         )
 
-        chunk_iterator = _utils.decode_async_stream(openai_stream)
+        chunk_iterator = _utils.decode_async_stream(
+            openai_stream,
+            interleaved_reasoning=feature_info.interleaved_reasoning,
+        )
 
         return AsyncStreamResponse(
             provider_id=self.id,
@@ -491,13 +503,14 @@ class BaseOpenAICompletionsProvider(BaseProvider[OpenAI]):
         Returns:
             An `llm.AsyncContextStreamResponse` object for iterating over the LLM-generated content.
         """
+        feature_info = self._model_feature_info(model_id)
         input_messages, format, kwargs = _utils.encode_request(
             model_id=model_id,
             messages=messages,
             tools=toolkit,
             format=format,
             params=params,
-            feature_info=self._model_feature_info(model_id),
+            feature_info=feature_info,
             provider_id=self.id,
         )
         kwargs["model"] = self._model_name(model_id)
@@ -508,7 +521,10 @@ class BaseOpenAICompletionsProvider(BaseProvider[OpenAI]):
             stream_options={"include_usage": True},
         )
 
-        chunk_iterator = _utils.decode_async_stream(openai_stream)
+        chunk_iterator = _utils.decode_async_stream(
+            openai_stream,
+            interleaved_reasoning=feature_info.interleaved_reasoning,
+        )
 
         return AsyncContextStreamResponse(
             provider_id=self.id,

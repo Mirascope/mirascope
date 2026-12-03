@@ -23,6 +23,8 @@ import {
  * - isReasoningModel: undefined → treat as false (allow temperature)
  */
 export interface CompletionsModelFeatureInfo {
+  /** Use native effort levels and replay reasoning_content on tool continuations. */
+  readonly interleavedReasoning?: boolean;
   /** Whether the model supports audio inputs. undefined means skip check (allow). */
   readonly audioSupport?: boolean;
 

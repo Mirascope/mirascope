@@ -257,13 +257,27 @@ function decodeFinishReason(
  */
 export async function* decodeStream(
   stream: AsyncIterable<ChatCompletionChunk>,
+  interleavedReasoning = false,
 ): AsyncGenerator<StreamResponseChunk> {
   const state = createDecodeState();
+  const reasoning: string[] = [];
 
   for await (const chunk of stream) {
+    const delta = chunk.choices[0]?.delta;
+    if (
+      interleavedReasoning &&
+      delta &&
+      "reasoning_content" in delta &&
+      typeof delta.reasoning_content === "string"
+    ) {
+      reasoning.push(delta.reasoning_content);
+    }
     const chunks = decodeStreamEvent(chunk, state);
     for (const c of chunks) {
       yield c;
     }
+  }
+  if (reasoning.length > 0) {
+    yield rawMessageChunk({ reasoning_content: reasoning.join("") });
   }
 }

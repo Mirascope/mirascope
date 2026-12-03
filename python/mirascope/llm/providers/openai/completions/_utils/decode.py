@@ -23,6 +23,7 @@ from .....responses import (
     ChunkIterator,
     FinishReason,
     FinishReasonChunk,
+    RawMessageChunk,
     RawStreamEventChunk,
     Usage,
     UsageDeltaChunk,
@@ -125,7 +126,8 @@ def decode_response(
 class _OpenAIChunkProcessor:
     """Processes OpenAI chat completion chunks and maintains state across chunks."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, interleaved_reasoning: bool = False) -> None:
+        self.reasoning: list[str] | None = [] if interleaved_reasoning else None
         self.current_content_type: Literal["text", "tool_call"] | None = None
         self.current_tools: dict[int, tuple[str, str]] = {}
         self.index_slots: dict[int, int] = {}
@@ -192,6 +194,10 @@ class _OpenAIChunkProcessor:
             return  # pragma: no cover
 
         delta = choice.delta
+        if self.reasoning is not None:
+            fragment = getattr(delta, "reasoning_content", None)
+            if isinstance(fragment, str) and fragment:
+                self.reasoning.append(fragment)
 
         content = delta.content or delta.refusal
         if delta.refusal:
@@ -266,18 +272,30 @@ class _OpenAIChunkProcessor:
 
 def decode_stream(
     openai_stream: Stream[openai_types.ChatCompletionChunk],
+    *,
+    interleaved_reasoning: bool = False,
 ) -> ChunkIterator:
     """Returns a ChunkIterator converted from an OpenAI Stream[ChatCompletionChunk]"""
-    processor = _OpenAIChunkProcessor()
+    processor = _OpenAIChunkProcessor(interleaved_reasoning=interleaved_reasoning)
     for chunk in openai_stream:
         yield from processor.process_chunk(chunk)
+    if processor.reasoning:
+        yield RawMessageChunk(
+            raw_message={"reasoning_content": "".join(processor.reasoning)}
+        )
 
 
 async def decode_async_stream(
     openai_stream: AsyncStream[openai_types.ChatCompletionChunk],
+    *,
+    interleaved_reasoning: bool = False,
 ) -> AsyncChunkIterator:
     """Returns an AsyncChunkIterator converted from an OpenAI AsyncStream[ChatCompletionChunk]"""
-    processor = _OpenAIChunkProcessor()
+    processor = _OpenAIChunkProcessor(interleaved_reasoning=interleaved_reasoning)
     async for chunk in openai_stream:
         for item in processor.process_chunk(chunk):
             yield item
+    if processor.reasoning:
+        yield RawMessageChunk(
+            raw_message={"reasoning_content": "".join(processor.reasoning)}
+        )

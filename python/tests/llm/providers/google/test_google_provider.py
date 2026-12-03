@@ -269,6 +269,7 @@ def test_google_thinking_config_levels_2_5() -> None:
             "low": {"thinking_budget": 3200},
             "medium": {"thinking_budget": 6400},
             "high": {"thinking_budget": 9600},
+            "xhigh": {"thinking_budget": 9600},
             "max": {"thinking_budget": 12800},
         }
     )
@@ -290,6 +291,7 @@ def test_google_thinking_config_levels_3_flash() -> None:
             "low": {"thinking_level": ThinkingLevel.LOW},
             "medium": {"thinking_level": ThinkingLevel.MEDIUM},
             "high": {"thinking_level": ThinkingLevel.HIGH},
+            "xhigh": {"thinking_level": ThinkingLevel.HIGH},
             "max": {"thinking_level": ThinkingLevel.HIGH},
         }
     )
@@ -311,6 +313,7 @@ def test_google_thinking_config_levels_3_pro() -> None:
             "low": {"thinking_level": ThinkingLevel.LOW},
             "medium": {"thinking_level": ThinkingLevel.HIGH},
             "high": {"thinking_level": ThinkingLevel.HIGH},
+            "xhigh": {"thinking_level": ThinkingLevel.HIGH},
             "max": {"thinking_level": ThinkingLevel.HIGH},
         }
     )

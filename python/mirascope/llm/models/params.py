@@ -61,9 +61,8 @@ class Params(TypedDict, total=False):
     """Configuration for extended reasoning/thinking.
 
     Pass a `ThinkingConfig` to configure thinking behavior. The `level` field controls
-    whether thinking is enabled and how much reasoning to use. Level may be one of
-    "minimal", "low", "medium", or "high". If level is unset, then thinking is enabled
-    with a provider-specific default level.
+    whether thinking is enabled and how much reasoning to use. Set it to "default" to
+    use the provider's default. See `ThinkingLevel` for the available levels.
 
     `ThinkingConfig` can also include `encode_thoughts_as_text`, which is an advanced
     feature for providing past thoughts back to the model as text content. This is

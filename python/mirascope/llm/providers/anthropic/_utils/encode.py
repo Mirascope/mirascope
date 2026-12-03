@@ -43,6 +43,7 @@ THINKING_LEVEL_TO_BUDGET_MULTIPLIER: dict[ThinkingLevel, float] = {
     "low": 0.2,
     "medium": 0.4,
     "high": 0.6,
+    "xhigh": 0.6,
     "max": 0.8,
 }
 
@@ -63,6 +64,7 @@ THINKING_LEVEL_TO_EFFORT: dict[
     "low": "low",
     "medium": "medium",
     "high": "high",
+    "xhigh": "high",
     "max": "max",
 }
 
