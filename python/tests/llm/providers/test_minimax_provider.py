@@ -2,6 +2,7 @@
 
 import json
 import os
+from dataclasses import replace
 from typing import get_args
 from unittest.mock import patch
 
@@ -102,6 +103,7 @@ def test_minimax_known_models_suggests_current_models() -> None:
     """Suggest Flash first without advertising legacy models."""
     assert get_args(MiniMaxKnownModels) == (
         "minimax/MiniMax-M3.1-Flash",
+        "minimax/MiniMax-M4",
         "minimax/MiniMax-M3",
     )
     assert set(get_args(MiniMaxKnownModels)) == MINIMAX_KNOWN_MODELS
@@ -128,6 +130,7 @@ def test_minimax_model_id_accepts_arbitrary_string() -> None:
     "model_id",
     [
         "minimax/MiniMax-M3.1-Flash",
+        "minimax/MiniMax-M4",
         "minimax/MiniMax-M3",
         "minimax/MiniMax-M2.7",
         "minimax/MiniMax-M2.7-highspeed",
@@ -176,3 +179,173 @@ def test_minimax_model_serializes_request(model_id: str, base_url: str | None) -
         "model": model_name(model_id),
         "messages": [{"role": "user", "content": "Hello"}],
     }
+
+
+@pytest.mark.parametrize(
+    "level", ["minimal", "low", "medium", "high", "xhigh", "max", "default", "none"]
+)
+def test_m4_effort(level: llm.ThinkingLevel) -> None:
+    """Send the native effort, leave the default to MiniMax, and reject disabling it."""
+    provider = MiniMaxProvider(api_key="test-key")
+    llm.register_provider(provider)
+    model = llm.Model("minimax/MiniMax-M4", thinking={"level": level})
+    with patch.object(
+        provider.client.chat.completions, "create", side_effect=RuntimeError("captured")
+    ) as create:
+        if level == "none":
+            with pytest.raises(
+                llm.FeatureNotSupportedError, match="Disabling thinking"
+            ):
+                model.call("Hello")
+            create.assert_not_called()
+        else:
+            with pytest.raises(RuntimeError, match="captured"):
+                model.call("Hello")
+            kwargs = create.call_args.kwargs
+            if level == "default":
+                assert "extra_body" not in kwargs
+                assert "reasoning_effort" not in kwargs
+            else:
+                assert kwargs["extra_body"] == {
+                    "reasoning_effort": "low" if level == "minimal" else level
+                }
+
+
+@pytest.mark.parametrize("stream", [False, True])
+def test_m4_tool_continuation(stream: bool) -> None:
+    """Keep provider reasoning on the assistant tool call even if it arrives in pieces."""
+
+    @llm.tool
+    def lookup_color(slot: int) -> str:
+        """Look up the color at a slot."""
+        assert slot == 23
+        return "cobalt"
+
+    call = {
+        "id": "call_23",
+        "type": "function",
+        "function": {"name": "lookup_color", "arguments": '{"slot":23}'},
+    }
+    reasoning = "synthetic fixture"
+    seen = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content)
+        seen.append(payload)
+        first = len(seen) == 1
+        info = {"id": "completion", "created": 0, "model": "MiniMax-M4"}
+        finish = "tool_calls" if first else "stop"
+        message = (
+            {"reasoning_content": reasoning, "tool_calls": [call]}
+            if first
+            else {"content": "cobalt"}
+        )
+        if not payload.get("stream"):
+            return httpx.Response(
+                200,
+                json={
+                    **info,
+                    "object": "chat.completion",
+                    "choices": [
+                        {
+                            "index": 0,
+                            "message": {"role": "assistant", **message},
+                            "finish_reason": finish,
+                        }
+                    ],
+                },
+            )
+        deltas = (
+            [
+                {"reasoning_content": "synthetic "},
+                {"reasoning_content": "fixture"},
+                {"tool_calls": [{**call, "index": 0}]},
+            ]
+            if first
+            else [message]
+        )
+        chunks = [
+            {
+                **info,
+                "object": "chat.completion.chunk",
+                "choices": [{"index": 0, "delta": delta, "finish_reason": None}],
+            }
+            for delta in deltas
+        ]
+        chunks.append(
+            {
+                **info,
+                "object": "chat.completion.chunk",
+                "choices": [{"index": 0, "delta": {}, "finish_reason": finish}],
+            }
+        )
+        events = "".join(f"data: {json.dumps(chunk)}\n\n" for chunk in chunks)
+        return httpx.Response(
+            200,
+            text=events + "data: [DONE]\n\n",
+            headers={"content-type": "text/event-stream"},
+        )
+
+    provider = MiniMaxProvider(api_key="test-key")
+    llm.register_provider(provider)
+    model = llm.Model("minimax/MiniMax-M4", thinking={"level": "xhigh"})
+    with (
+        httpx.Client(transport=httpx.MockTransport(respond)) as client,
+        patch.object(provider.client, "_client", client),
+    ):
+        first = (
+            model.stream("Look up slot 23", tools=[lookup_color])
+            if stream
+            else model.call("Look up slot 23", tools=[lookup_color])
+        )
+        if isinstance(first, llm.StreamResponse):
+            first.finish()
+        outputs = first.execute_tools()
+        final = first.resume(outputs)
+        if isinstance(final, llm.StreamResponse):
+            final.finish()
+        assert final.text() == "cobalt"
+        llm.Model("minimax/MiniMax-M3").call(
+            [*first.messages, llm.messages.user(outputs)]
+        )
+        old = first.messages[-1]
+        assert old.role == "assistant"
+        foreign = replace(old, provider_id="openai")
+        model.call([foreign, llm.messages.user(outputs)])
+    assistant = seen[1]["messages"][-2]
+    assert assistant["reasoning_content"] == reasoning
+    assert assistant["tool_calls"] == [call]
+    assert seen[1]["messages"][-1]["tool_call_id"] == call["id"]
+    assert all(req["reasoning_effort"] == "xhigh" for req in seen[:2])
+    assert "reasoning_content" not in seen[2]["messages"][-2]
+    assert "reasoning_content" not in seen[3]["messages"][-2]
+
+
+@pytest.mark.asyncio
+async def test_m4_async_stream_reasoning() -> None:
+    """Keep interleaved reasoning separate from user-visible text on the async path."""
+    delta = {"content": "43", "reasoning_content": "synthetic fixture"}
+    chunk = {
+        "id": "reply",
+        "created": 0,
+        "model": "MiniMax-M4",
+        "object": "chat.completion.chunk",
+        "choices": [{"index": 0, "delta": delta, "finish_reason": "stop"}],
+    }
+    reply = httpx.Response(
+        200,
+        headers={"content-type": "text/event-stream"},
+        text=f"data: {json.dumps(chunk)}\n\ndata: [DONE]\n\n",
+    )
+    provider = MiniMaxProvider(api_key="test-key")
+    llm.register_provider(provider)
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(lambda _: reply)
+    ) as client:
+        with patch.object(provider.async_client, "_client", client):
+            response = await llm.Model("minimax/MiniMax-M4").stream_async("17+26")
+            await response.finish()
+    assert response.text() == "43"
+    message = response.messages[-1]
+    assert message.role == "assistant"
+    assert message.raw_message == {"reasoning_content": "synthetic fixture"}

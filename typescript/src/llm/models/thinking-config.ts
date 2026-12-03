@@ -12,6 +12,7 @@ export type ThinkingLevel =
   | "low"
   | "medium"
   | "high"
+  | "xhigh"
   | "max";
 
 /**
@@ -31,6 +32,7 @@ export interface ThinkingConfig {
    * - minimal: Use the provider's lowest setting for reasoning
    * - medium: Use a moderate amount of reasoning tokens
    * - high: Allow extensive resources for thinking
+   * - xhigh: Use extra-high reasoning effort where supported.
    * - max: Uses as much thinking as allowed by the provider.
    *
    * Mirascope makes a best effort to apply the chosen thinking level, but exact behavior

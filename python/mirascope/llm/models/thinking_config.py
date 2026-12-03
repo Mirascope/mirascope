@@ -3,7 +3,9 @@
 from typing import Literal
 from typing_extensions import Required, TypedDict
 
-ThinkingLevel = Literal["none", "default", "minimal", "low", "medium", "high", "max"]
+ThinkingLevel = Literal[
+    "none", "default", "minimal", "low", "medium", "high", "xhigh", "max"
+]
 """Level of effort/reasoning to apply to thinking."""
 
 
@@ -24,6 +26,7 @@ class ThinkingConfig(TypedDict, total=False):
     - minimal: Use the provider's lowest setting for reasoning
     - medium: Use a moderate amount of reasoning tokens
     - high: Allow extensive resources for thinking
+    - xhigh: Use extra-high reasoning effort where supported.
     - max: Uses as much thinking as allowed by the provider.
 
     Mirascope makes a best effort to apply the chosen thinking level, but exact behavior

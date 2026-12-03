@@ -105,6 +105,15 @@ export class MiniMaxProvider extends CompatibleProvider {
   constructor(init: ProviderInit = {}) {
     super("minimax", "MINIMAX_API_KEY", "https://api.minimax.io/v1", init);
   }
+
+  protected override modelFeatureInfo(
+    modelId: string,
+  ): CompletionsModelFeatureInfo {
+    if (this.modelName(modelId) === "MiniMax-M4") {
+      return { audioSupport: false, interleavedReasoning: true };
+    }
+    return super.modelFeatureInfo(modelId);
+  }
 }
 
 /** Requesty's OpenAI-compatible router. */

@@ -240,6 +240,7 @@ export function encodeMessages(
     } else if (message.role === "assistant") {
       // Check if we can reuse the raw message (from same provider/model)
       if (
+        !featureInfo?.interleavedReasoning &&
         message.providerId === "openai" &&
         expectedProviderModelName &&
         message.providerModelName === expectedProviderModelName &&
@@ -254,9 +255,22 @@ export function encodeMessages(
         );
       } else {
         // Otherwise, encode from content parts
-        openaiMessages.push(
-          encodeAssistantMessage(message, encodeThoughtsAsText),
-        );
+        const encoded = encodeAssistantMessage(message, encodeThoughtsAsText);
+        const raw = message.rawMessage;
+        if (
+          featureInfo?.interleavedReasoning &&
+          message.providerId === "minimax" &&
+          message.providerModelName === modelId &&
+          encoded.tool_calls?.length &&
+          raw &&
+          typeof raw === "object" &&
+          "reasoning_content" in raw &&
+          typeof raw.reasoning_content === "string" &&
+          raw.reasoning_content.length > 0
+        ) {
+          Object.assign(encoded, { reasoning_content: raw.reasoning_content });
+        }
+        openaiMessages.push(encoded);
       }
     }
   }
@@ -462,6 +476,23 @@ export function buildRequestParams(
       messages: openaiMessages,
     };
 
+    if (featureInfo?.interleavedReasoning && thinkingConfig) {
+      const { level } = thinkingConfig;
+      if (level === "none") {
+        throw new FeatureNotSupportedError(
+          "Disabling thinking",
+          "minimax",
+          modelId,
+        );
+      }
+      if (level !== "default") {
+        // The compatible API also accepts max, outside OpenAI's typed enum.
+        Object.assign(requestParams, {
+          reasoning_effort: level === "minimal" ? "low" : level,
+        });
+      }
+    }
+
     // Collect all tools (explicit tools + format tool)
     const allEncodedTools: ChatCompletionCreateParamsNonStreaming["tools"] = [];
 
@@ -595,6 +626,10 @@ function serializeMessage(
 export function decodeResponse(
   response: ChatCompletion,
   modelId: OpenAIModelId,
+  source?: Pick<
+    AssistantMessage,
+    "providerId" | "modelId" | "providerModelName"
+  >,
 ): {
   assistantMessage: AssistantMessage;
   finishReason: FinishReason | null;
@@ -620,6 +655,7 @@ export function decodeResponse(
     providerId: "openai",
     modelId,
     providerModelName: modelName(modelId, "completions"),
+    ...source,
     rawMessage:
       serializedRawMessage as unknown as AssistantMessage["rawMessage"],
   };

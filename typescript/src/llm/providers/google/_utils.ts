@@ -264,6 +264,7 @@ const THINKING_LEVEL_TO_BUDGET_MULTIPLIER: Record<
   low: 0.2,
   medium: 0.4,
   high: 0.6,
+  xhigh: 0.6,
   max: 0.8,
 };
 
@@ -280,6 +281,7 @@ const THINKING_LEVEL_FOR_GEMINI_3_PRO: Record<
   low: GoogleThinkingLevel.LOW,
   medium: GoogleThinkingLevel.HIGH,
   high: GoogleThinkingLevel.HIGH,
+  xhigh: GoogleThinkingLevel.HIGH,
   max: GoogleThinkingLevel.HIGH,
 };
 
@@ -296,6 +298,7 @@ const THINKING_LEVEL_FOR_GEMINI_3_FLASH: Record<
   low: GoogleThinkingLevel.LOW,
   medium: GoogleThinkingLevel.MEDIUM,
   high: GoogleThinkingLevel.HIGH,
+  xhigh: GoogleThinkingLevel.HIGH,
   max: GoogleThinkingLevel.HIGH,
 };
 
