@@ -45,8 +45,8 @@ interface DecodeState {
   inTextBlock: boolean;
   /** Whether we're in a thought block */
   inThoughtBlock: boolean;
-  /** ID of current tool call being streamed */
-  currentToolCallId: string | null;
+  /** SDK tool call IDs keyed by the Responses output index */
+  toolCallIdsByOutputIndex: Map<number, string>;
   /** Whether to include thoughts in output */
   includeThoughts: boolean;
 }
@@ -58,7 +58,7 @@ export function createDecodeState(includeThoughts: boolean): DecodeState {
   return {
     inTextBlock: false,
     inThoughtBlock: false,
-    currentToolCallId: null,
+    toolCallIdsByOutputIndex: new Map(),
     includeThoughts,
   };
 }
@@ -109,27 +109,32 @@ export function decodeStreamEvent(
       }
       break;
 
-    /* v8 ignore start - OpenAI Responses API not in tools test providers */
     case "response.output_item.added":
       if (event.item.type === "function_call") {
-        state.currentToolCallId = event.item.call_id;
+        state.toolCallIdsByOutputIndex.set(
+          event.output_index,
+          event.item.call_id,
+        );
         chunks.push(toolCallStart(event.item.call_id, event.item.name));
       }
       break;
 
-    case "response.function_call_arguments.delta":
-      if (state.currentToolCallId) {
-        chunks.push(toolCallChunk(state.currentToolCallId, event.delta));
+    case "response.function_call_arguments.delta": {
+      const toolCallId = state.toolCallIdsByOutputIndex.get(event.output_index);
+      if (toolCallId) {
+        chunks.push(toolCallChunk(toolCallId, event.delta));
       }
       break;
+    }
 
-    case "response.function_call_arguments.done":
-      if (state.currentToolCallId) {
-        chunks.push(toolCallEnd(state.currentToolCallId));
-        state.currentToolCallId = null;
+    case "response.function_call_arguments.done": {
+      const toolCallId = state.toolCallIdsByOutputIndex.get(event.output_index);
+      if (toolCallId) {
+        chunks.push(toolCallEnd(toolCallId));
+        state.toolCallIdsByOutputIndex.delete(event.output_index);
       }
       break;
-    /* v8 ignore stop */
+    }
 
     case "response.completed":
     case "response.incomplete":
