@@ -6,6 +6,7 @@
  * Array of known provider IDs for runtime checks.
  */
 export const KNOWN_PROVIDER_IDS = [
+  "aimlapi",
   "anthropic",
   "anthropic-beta",
   "api-route",

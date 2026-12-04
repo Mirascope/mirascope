@@ -6,7 +6,7 @@ The TypeScript implementation of Mirascope: a type-safe, ergonomic library for b
 > **Alpha Status**: This is an early release. APIs may change.
 > We welcome feedback and contributions!
 
-The TypeScript SDK supports Anthropic, Atlas Cloud, Cheaper Inference, Google,
+The TypeScript SDK supports AI/ML API, Anthropic, Atlas Cloud, Cheaper Inference, Google,
 Groq, MiniMax, Mirascope, Ollama, OpenAI, OpenRouter, API Route, Requesty, Together, and xAI.
 MLX runs local models through Python on Apple Silicon and remains specific to the
 Python SDK.
@@ -567,6 +567,7 @@ await ops.forceFlush()
 - **Groq**: `groq/openai/gpt-oss-120b`, etc. Set `GROQ_API_KEY`.
 - **Ollama**: `ollama/llama3.2`, etc. (local models)
 - **Together**: `together/meta-llama/...`, etc.
+- **AI/ML API**: `aimlapi/openai/gpt-4.1-mini`, etc. Set `AIMLAPI_API_KEY`.
 - **API Route**: `api-route/claude-sonnet-4-6`, etc. Set `API_ROUTE_API_KEY`.
 - Any OpenAI-compatible provider via `registerProvider`
 
