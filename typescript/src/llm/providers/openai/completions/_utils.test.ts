@@ -8,6 +8,7 @@
 import type { ChatCompletion } from "openai/resources/chat/completions";
 
 import { describe, it, expect, vi } from "vitest";
+import { z } from "zod";
 
 import type { Thought } from "@/llm/content";
 import type { AudioMimeType } from "@/llm/content";
@@ -15,6 +16,7 @@ import type { AssistantMessage } from "@/llm/messages";
 
 import { Audio, Document } from "@/llm/content";
 import { FeatureNotSupportedError } from "@/llm/exceptions";
+import { defineFormat } from "@/llm/formatting";
 import { assistant, user } from "@/llm/messages";
 import {
   encodeMessages,
@@ -757,5 +759,180 @@ describe("encodeToolSchema definitions", () => {
       required: ["node"],
       $defs,
     });
+  });
+});
+
+describe("buildRequestParams format response_format", () => {
+  it("sets json_schema response_format for strict mode when strictSupport is true or undefined", () => {
+    const schema = {
+      type: "object" as const,
+      additionalProperties: false as const,
+      properties: {
+        title: { type: "string" },
+        nested: {
+          type: "object",
+          properties: {
+            count: { type: "number" },
+          },
+        },
+        tags: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              label: { type: "string" },
+            },
+          },
+        },
+      },
+      required: ["title"],
+    };
+    const baseFormat = defineFormat({
+      mode: "strict",
+      __schema: schema,
+    });
+    const format = {
+      ...baseFormat,
+      name: "Book",
+      description: "A book summary",
+    };
+    const messages = [user("Give me a book")];
+
+    const params = buildRequestParams(
+      "ollama/qwen3:8b",
+      messages,
+      undefined,
+      format,
+      undefined,
+      {},
+    );
+
+    expect(params.response_format).toEqual({
+      type: "json_schema",
+      json_schema: {
+        name: "Book",
+        description: "A book summary",
+        strict: true,
+        schema: {
+          type: "object",
+          additionalProperties: false,
+          properties: {
+            title: { type: "string" },
+            nested: {
+              type: "object",
+              additionalProperties: false,
+              properties: {
+                count: { type: "number" },
+              },
+              required: ["count"],
+            },
+            tags: {
+              type: "array",
+              items: {
+                type: "object",
+                additionalProperties: false,
+                properties: {
+                  label: { type: "string" },
+                },
+                required: ["label"],
+              },
+            },
+          },
+          required: ["title", "nested", "tags"],
+        },
+      },
+    });
+    // Does not mutate original schema
+    expect(format.schema.required).toEqual(["title"]);
+  });
+
+  it("omits description in strict response_format when format has no description", () => {
+    const format = defineFormat({
+      mode: "strict",
+      validator: z.object({
+        id: z.string(),
+      }),
+    });
+    const params = buildRequestParams(
+      "openai/gpt-4o:completions",
+      [user("Hi")],
+      undefined,
+      format,
+      undefined,
+      featureInfoForOpenAIModel("gpt-4o"),
+    );
+
+    expect(params.response_format).toMatchObject({
+      type: "json_schema",
+      json_schema: {
+        name: format.name,
+        strict: true,
+        schema: {
+          type: "object",
+          additionalProperties: false,
+          required: ["id"],
+        },
+      },
+    });
+    expect(params.response_format?.type).toBe("json_schema");
+    if (params.response_format?.type === "json_schema") {
+      expect(params.response_format.json_schema).not.toHaveProperty(
+        "description",
+      );
+    }
+  });
+
+  it("throws FeatureNotSupportedError for strict mode when strictSupport is false", () => {
+    const format = defineFormat({
+      mode: "strict",
+      validator: z.object({ title: z.string() }),
+    });
+
+    expect(() =>
+      buildRequestParams(
+        "openai/gpt-3.5-turbo:completions",
+        [user("Hi")],
+        undefined,
+        format,
+        undefined,
+        { strictSupport: false },
+      ),
+    ).toThrow(FeatureNotSupportedError);
+  });
+
+  it("sets json_object response_format for json mode when jsonObjectSupport is true", () => {
+    const format = defineFormat({
+      mode: "json",
+      validator: z.object({ title: z.string() }),
+    });
+
+    const params = buildRequestParams(
+      "openai/gpt-4o:completions",
+      [user("Hi")],
+      undefined,
+      format,
+      undefined,
+      { jsonObjectSupport: true },
+    );
+
+    expect(params.response_format).toEqual({ type: "json_object" });
+  });
+
+  it("does not set response_format for json mode when jsonObjectSupport is not true", () => {
+    const format = defineFormat({
+      mode: "json",
+      validator: z.object({ title: z.string() }),
+    });
+
+    const params = buildRequestParams(
+      "ollama/qwen3:8b",
+      [user("Hi")],
+      undefined,
+      format,
+      undefined,
+      {},
+    );
+
+    expect(params.response_format).toBeUndefined();
   });
 });
