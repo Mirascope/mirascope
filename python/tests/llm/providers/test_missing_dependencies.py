@@ -397,6 +397,13 @@ class TestProviderStubs:
         # Should be importable without error
         assert OpenRouterProvider is not None
 
+    def test_aimlapi_provider_is_importable(self) -> None:
+        """Test that AIMLAPIProvider can be imported (will be real or stub)."""
+        from mirascope.llm.providers import AIMLAPIProvider
+
+        # Should be importable without error
+        assert AIMLAPIProvider is not None
+
     def test_atlascloud_provider_is_importable(self) -> None:
         """Test that AtlasCloudProvider can be imported (will be real or stub)."""
         from mirascope.llm.providers import AtlasCloudProvider

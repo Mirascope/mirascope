@@ -3,6 +3,7 @@
 from typing import Literal, TypeAlias, get_args
 
 KnownProviderId: TypeAlias = Literal[
+    "aimlapi",  # AI/ML API provider via AIMLAPIProvider
     "anthropic",  # Anthropic provider via AnthropicProvider
     "anthropic-beta",  # Anthropic beta provider via AnthropicBetaProvider
     "api-route",  # API Route provider via APIRouteProvider
@@ -25,6 +26,7 @@ KNOWN_PROVIDER_IDS = get_args(KnownProviderId)
 ProviderId = KnownProviderId | str
 
 OpenAICompletionsCompatibleProviderId: TypeAlias = Literal[
+    "aimlapi",  # AI/ML API (OpenAI-compatible)
     "api-route",  # API Route (OpenAI-compatible)
     "atlascloud",  # Atlas Cloud (OpenAI-compatible)
     "cheaperinference",  # Cheaper Inference (OpenAI-compatible)

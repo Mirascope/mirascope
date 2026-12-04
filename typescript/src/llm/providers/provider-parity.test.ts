@@ -16,6 +16,12 @@ afterEach(() => {
 describe("Python-compatible HTTP providers", () => {
   const cases = [
     [
+      "aimlapi",
+      "AIMLAPI_API_KEY",
+      "https://api.aimlapi.com/v1",
+      "openai/gpt-4.1-mini",
+    ],
+    [
       "atlascloud",
       "ATLASCLOUD_API_KEY",
       "https://api.atlascloud.ai/v1",
@@ -80,6 +86,45 @@ describe("Python-compatible HTTP providers", () => {
     });
     const [, init] = fetchMock.mock.calls[0] as [URL, RequestInit];
     expect(JSON.parse(String(init.body)).model).toBe("openai/gpt-4o");
+  });
+
+  it("sends the AI/ML API key only to api.aimlapi.com", async () => {
+    vi.stubEnv("AIMLAPI_API_KEY", "test-aimlapi-key");
+    vi.stubEnv("OPENAI_API_KEY", "test-openai-key");
+    const fetchMock = vi.fn().mockResolvedValue(
+      new globalThis.Response(
+        JSON.stringify({
+          id: "chatcmpl-test",
+          object: "chat.completion",
+          created: 1,
+          model: "openai/gpt-4.1-mini",
+          choices: [
+            {
+              index: 0,
+              message: { role: "assistant", content: "hello" },
+              finish_reason: "stop",
+            },
+          ],
+          usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+        }),
+        { headers: { "content-type": "application/json" } },
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    expect(getProviderForModel("openai/gpt-4.1-mini").id).toBe("openai");
+    const provider = getProviderForModel("aimlapi/openai/gpt-4.1-mini");
+    await provider.call({
+      modelId: "aimlapi/openai/gpt-4.1-mini",
+      messages: [user("hello")],
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0] as [URL, RequestInit];
+    expect(new URL(String(url)).host).toBe("api.aimlapi.com");
+    expect(new Headers(init.headers).get("authorization")).toBe(
+      "Bearer test-aimlapi-key",
+    );
   });
 
   it.each(cases)(
