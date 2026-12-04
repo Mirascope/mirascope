@@ -351,6 +351,68 @@ describe("document encoding", () => {
     });
   });
 
+  it("encodes Latin-1 text document source as UTF-8 base64 inlineData", () => {
+    const text = "Café résumé";
+    const doc: Document = {
+      type: "document",
+      source: {
+        type: "text_document_source",
+        data: text,
+        mediaType: "text/plain",
+      },
+    };
+    const messages = [user(["Read this", doc])];
+
+    const params = buildRequestParams(
+      "google/gemini-2.5-flash",
+      messages,
+      undefined,
+      undefined,
+      {},
+    );
+
+    const contents = params.contents as Array<{ parts?: unknown[] }>;
+    const parts = contents[0]?.parts;
+    expect(parts).toHaveLength(2);
+    expect(parts?.[1]).toEqual({
+      inlineData: {
+        data: Buffer.from(text, "utf-8").toString("base64"),
+        mimeType: "text/plain",
+      },
+    });
+  });
+
+  it("encodes non-Latin1 Unicode text document source as UTF-8 base64 inlineData", () => {
+    const text = "Hello 日本語 🚀";
+    const doc: Document = {
+      type: "document",
+      source: {
+        type: "text_document_source",
+        data: text,
+        mediaType: "text/plain",
+      },
+    };
+    const messages = [user(["Read this", doc])];
+
+    const params = buildRequestParams(
+      "google/gemini-2.5-flash",
+      messages,
+      undefined,
+      undefined,
+      {},
+    );
+
+    const contents = params.contents as Array<{ parts?: unknown[] }>;
+    const parts = contents[0]?.parts;
+    expect(parts).toHaveLength(2);
+    expect(parts?.[1]).toEqual({
+      inlineData: {
+        data: Buffer.from(text, "utf-8").toString("base64"),
+        mimeType: "text/plain",
+      },
+    });
+  });
+
   it("throws FeatureNotSupportedError for URL document source", () => {
     const doc = Document.fromUrl("https://example.com/doc.pdf");
     const messages = [user(["Read this", doc])];
