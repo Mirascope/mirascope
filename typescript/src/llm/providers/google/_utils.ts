@@ -41,6 +41,7 @@ import type { GoogleModelId } from "@/llm/providers/google/model-id";
 import type { Usage } from "@/llm/responses/usage";
 import type { ToolSchema, Tools } from "@/llm/tools";
 
+import { uint8ArrayToBase64 } from "@/llm/content/image";
 import {
   APIError,
   AuthenticationError,
@@ -150,9 +151,9 @@ function encodeDocument(doc: Document): Part {
       return { inlineData };
     }
     case "text_document_source": {
-      // Google expects base64 inline data, so encode the text
+      // Google expects base64 inline data, so encode the UTF-8 text bytes
       const inlineData: GoogleBlob = {
-        data: btoa(source.data),
+        data: uint8ArrayToBase64(new TextEncoder().encode(source.data)),
         mimeType: source.mediaType,
       };
       return { inlineData };
