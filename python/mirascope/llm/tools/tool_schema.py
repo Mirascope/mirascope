@@ -273,6 +273,12 @@ class ToolSchema(Generic[ToolFnT]):
             field_alias = param.name if field_name != param.name else None
             field_info = None
 
+            docstring_description: str | None = None
+            for arg in param_descriptions.args:
+                if arg.name == param.name:
+                    docstring_description = arg.description
+                    break
+
             if get_origin(param_type) is Annotated:
                 args = get_args(param_type)
                 if any(isinstance(annotation, FieldInfo) for annotation in args[1:]):
@@ -285,18 +291,13 @@ class ToolSchema(Generic[ToolFnT]):
                 field_value = Field(
                     default=default,
                     alias=field_alias,
-                    description=field_info.description,
+                    description=field_info.description or docstring_description,
                     title=field_info.title,
                     examples=field_info.examples,
                     json_schema_extra=field_info.json_schema_extra,
                 )
                 field_value.metadata = list(field_info.metadata)
             else:
-                docstring_description: str | None = None
-                for arg in param_descriptions.args:
-                    if arg.name == param.name:
-                        docstring_description = arg.description
-                        break
                 if docstring_description or field_alias:
                     field_value = Field(
                         default=default,
