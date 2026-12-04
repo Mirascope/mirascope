@@ -18,6 +18,7 @@ import { GoogleProvider } from "@/llm/providers/google";
 import { MirascopeProvider } from "@/llm/providers/mirascope";
 import { OllamaProvider } from "@/llm/providers/ollama";
 import {
+  AIMLAPIProvider,
   AtlasCloudProvider,
   CheaperInferenceProvider,
   GroqProvider,
@@ -56,6 +57,7 @@ interface ProviderDefault {
  * Default auto-registration scopes with fallback chains.
  */
 const DEFAULT_AUTO_REGISTER_SCOPES: Record<string, ProviderDefault[]> = {
+  "aimlapi/": [{ providerId: "aimlapi", apiKeyEnvVar: "AIMLAPI_API_KEY" }],
   "api-route/": [
     { providerId: "api-route", apiKeyEnvVar: "API_ROUTE_API_KEY" },
   ],
@@ -138,6 +140,9 @@ export function getProviderSingleton(
         apiKey: options?.apiKey,
         baseURL: options?.baseURL,
       });
+      break;
+    case "aimlapi":
+      provider = new AIMLAPIProvider(options);
       break;
     case "anthropic-beta":
       provider = new AnthropicBetaProvider(options);

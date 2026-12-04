@@ -6,6 +6,7 @@ from ..._stubs import stub_module_if_missing
 # This must happen before any imports from these modules
 # Note: We only stub top-level provider modules, not their submodules.
 # The _StubModule will automatically handle nested attribute access.
+stub_module_if_missing("mirascope.llm.providers.aimlapi", "openai")
 stub_module_if_missing("mirascope.llm.providers.anthropic", "anthropic")
 stub_module_if_missing("mirascope.llm.providers.api_route", "openai")
 stub_module_if_missing("mirascope.llm.providers.atlascloud", "openai")
@@ -23,6 +24,7 @@ stub_module_if_missing("mirascope.llm.providers.xai", "openai")
 
 # Now imports work regardless of which packages are installed
 # ruff: noqa: E402
+from .aimlapi import AIMLAPIProvider
 from .anthropic import (
     AnthropicModelId,
     AnthropicProvider,
@@ -56,6 +58,7 @@ from .xai import XAIModelId, XAIProvider
 
 __all__ = [
     "KNOWN_PROVIDER_IDS",
+    "AIMLAPIProvider",
     "APIRouteProvider",
     "AnthropicModelId",
     "AnthropicProvider",

@@ -46,6 +46,15 @@ abstract class CompatibleProvider extends BaseOpenAICompletionsProvider {
   }
 }
 
+/** AI/ML API's OpenAI-compatible API. */
+export class AIMLAPIProvider extends CompatibleProvider {
+  readonly id = "aimlapi" as const;
+
+  constructor(init: ProviderInit = {}) {
+    super("aimlapi", "AIMLAPI_API_KEY", "https://api.aimlapi.com/v1", init);
+  }
+}
+
 /** Atlas Cloud's OpenAI-compatible API. */
 export class AtlasCloudProvider extends CompatibleProvider {
   readonly id = "atlascloud" as const;

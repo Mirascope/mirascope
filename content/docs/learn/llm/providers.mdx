@@ -23,6 +23,7 @@ Mirascope includes several built-in providers:
 
 | Provider | Class | Default Scope | Environment Variable |
 | --- | --- | --- | --- |
+| AI/ML API | `llm.providers.AIMLAPIProvider` | `aimlapi/` | `AIMLAPI_API_KEY` |
 | Anthropic | `llm.providers.AnthropicProvider` | `anthropic/` | `ANTHROPIC_API_KEY` |
 | API Route | `llm.providers.APIRouteProvider` | `api-route/` | `API_ROUTE_API_KEY` |
 | Atlas Cloud | `llm.providers.AtlasCloudProvider` | `atlascloud/` | `ATLASCLOUD_API_KEY` |
@@ -55,6 +56,8 @@ You can register these using the provider IDs `"openai:completions"` or `"openai
 </Note>
 
 With the appropriate environment variable set, you can use any of these providers immediately—no registration required.
+
+For AI/ML API, use a model ID with the `aimlapi/` prefix, such as `aimlapi/openai/gpt-4.1-mini` or `aimlapi/google/gemini-2.5-flash`. Mirascope sends the remaining model ID to AI/ML API's OpenAI-compatible API at `https://api.aimlapi.com/v1`. Model IDs are listed at `https://api.aimlapi.com/v1/models`, and keys are created at [aimlapi.com/app/keys](https://aimlapi.com/app/keys).
 
 For Atlas Cloud, use a model ID with the `atlascloud/` prefix, such as `atlascloud/deepseek-ai/deepseek-v4-flash`. Mirascope sends the remaining model ID to Atlas Cloud's OpenAI-compatible API. You can also register Atlas Cloud for another scope with `llm.register_provider("atlascloud", scope="openai/")`.
 
@@ -161,6 +164,7 @@ These provider IDs are available:
 
 | ID | Description |
 | --- | --- |
+| `"aimlapi"` | AI/ML API |
 | `"anthropic"` | Anthropic API |
 | `"api-route"` | API Route Chat Completions API |
 | `"atlascloud"` | Atlas Cloud API |
