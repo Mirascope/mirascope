@@ -44,6 +44,7 @@ import {
   encodeMessages,
   ANTHROPIC_ERROR_MAP,
 } from "./_utils";
+import { buildBetaRequestParams } from "./beta-encode";
 
 describe("decodeUsage", () => {
   it("includes cached tokens in total input usage", () => {
@@ -542,6 +543,72 @@ describe("buildRequestParams", () => {
 });
 
 describe("format encoding", () => {
+  describe.each([
+    { name: "standard", encode: buildRequestParams },
+    { name: "beta", encode: buildBetaRequestParams },
+  ])("$name tool choice with thinking", ({ encode }) => {
+    const format = defineFormat({
+      mode: "tool",
+      __schema: {
+        type: "object",
+        properties: { title: { type: "string" } },
+        required: ["title"],
+        additionalProperties: false,
+      },
+    });
+    const lookup = defineTool({
+      name: "lookup",
+      description: "Find a book",
+      tool: () => "result",
+      __schema: {
+        type: "object",
+        properties: {},
+        required: [],
+        additionalProperties: false,
+      },
+    });
+
+    describe.each([
+      { name: "format tool only", tools: undefined, force: "tool" },
+      { name: "with another tool", tools: [lookup], force: "any" },
+    ])("$name", ({ tools, force }) => {
+      it.each([
+        { level: "medium", model: "claude-haiku-4-5", type: "enabled" },
+        { level: "medium", model: "claude-opus-4-7", type: "adaptive" },
+        { level: "none", model: "claude-haiku-4-5", type: "disabled" },
+        { level: "default", model: "claude-haiku-4-5", type: undefined },
+      ] as const)(
+        "keeps tool choice compatible with $type thinking",
+        ({ level, model, type }) => {
+          const params = encode(
+            `anthropic/${model}`,
+            [user("Recommend a book")],
+            tools,
+            format,
+            { thinking: { level } },
+          );
+
+          expect(params.thinking?.type).toBe(type);
+          expect(
+            params.tools?.map((tool) =>
+              "name" in tool ? tool.name : undefined,
+            ),
+          ).toEqual(tools ? ["lookup", FORMAT_TOOL_NAME] : [FORMAT_TOOL_NAME]);
+          expect(params.system).toEqual([
+            {
+              type: "text",
+              text: TOOL_MODE_INSTRUCTIONS,
+              cache_control: { type: "ephemeral" },
+            },
+          ]);
+          expect(params.tool_choice?.type).toBe(
+            type === "enabled" ? undefined : force,
+          );
+        },
+      );
+    });
+  });
+
   it("adds format tool when format mode is tool", () => {
     const messages = [user("Recommend a book")];
 
