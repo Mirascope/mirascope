@@ -534,14 +534,17 @@ def encode_request(
         if format.mode == "tool":
             format_tool_schema = format.create_tool_schema()
             anthropic_tools.append(convert_tool_to_tool_param(format_tool_schema))
-            if tools.tools:
-                kwargs["tool_choice"] = {"type": "any"}
-            else:
-                kwargs["tool_choice"] = {
-                    "type": "tool",
-                    "name": FORMAT_TOOL_NAME,
-                    "disable_parallel_tool_use": True,
-                }
+            # Anthropic rejects forced tool use with manual extended thinking, so
+            # tool_choice stays on auto then and the format instructions steer it.
+            if processed.get("thinking", {}).get("type") != "enabled":
+                if tools.tools:
+                    kwargs["tool_choice"] = {"type": "any"}
+                else:
+                    kwargs["tool_choice"] = {
+                        "type": "tool",
+                        "name": FORMAT_TOOL_NAME,
+                        "disable_parallel_tool_use": True,
+                    }
 
         if format.formatting_instructions:
             messages = _base_utils.add_system_instructions(

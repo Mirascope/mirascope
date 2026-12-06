@@ -4,6 +4,7 @@ from typing import Any, cast
 
 import pytest
 from inline_snapshot import snapshot
+from pydantic import BaseModel
 
 from mirascope import llm
 from mirascope.llm.content.document import (
@@ -754,3 +755,32 @@ def test_encode_tool_result_error_status(
     else:
         assert output.error is not None
         assert block["is_error"] is True
+
+
+@pytest.mark.parametrize("encode", [encode_request, beta_encode_request])
+@pytest.mark.parametrize("with_tools", [False, True])
+def test_format_tool_is_not_forced_with_manual_thinking(
+    encode: Any,  # noqa: ANN401
+    with_tools: bool,
+) -> None:
+    """Anthropic rejects forced tool use when manual extended thinking is enabled."""
+
+    class Book(BaseModel):
+        title: str
+
+    @llm.tool
+    def lookup(title: str) -> str:
+        """Look up a book."""
+        return title
+
+    _, _, kwargs = encode(
+        model_id="anthropic/claude-sonnet-4-0",
+        messages=[llm.messages.user("Recommend a book")],
+        format=llm.format(Book, mode="tool"),
+        tools=Toolkit([lookup] if with_tools else None),
+        params={"thinking": {"level": "medium"}},
+    )
+    assert kwargs.get("thinking") == {"type": "enabled", "budget_tokens": 6400}
+    assert "tool_choice" not in kwargs
+    tool_names = [tool["name"] for tool in cast(list[dict[str, Any]], kwargs["tools"])]
+    assert FORMAT_TOOL_NAME in tool_names
