@@ -11,6 +11,9 @@ async function* streamChunks(chunks: StreamResponseChunk[]) {
   yield* chunks;
 }
 
+const OPEN = "```json";
+const CLOSE = "```";
+
 describe("structured JSON with quoted Markdown delimiters", () => {
   const format = defineFormat<{ snippet: string }>({
     mode: "json",
@@ -29,6 +32,32 @@ describe("structured JSON with quoted Markdown delimiters", () => {
       "actual inline fence following prose",
       'Preamble with "quotation and [note] ```json ',
       " ``` after",
+      "works",
+    ],
+    [
+      "a line-leading fence after a quoted preamble with an unmatched bracket",
+      'The [ symbol means inclusive. "Here is the answer:\n' + OPEN + "\n",
+      "\n" + CLOSE + '\n"',
+      "works",
+    ],
+    [
+      "an indented CRLF opening fence after a quoted preamble",
+      'The [ symbol means inclusive. "Here is the answer:\r\n \t' +
+        OPEN +
+        "\r\n",
+      "\r\n" + CLOSE,
+      "works",
+    ],
+    [
+      "an opening fence on a line separated by carriage returns",
+      'The [ symbol means inclusive. "Here is the answer:\r' + OPEN + "\r",
+      "\r" + CLOSE,
+      "works",
+    ],
+    [
+      "a complete payload without a closing fence after a quoted preamble",
+      'The [ symbol means inclusive. "Here is the answer:\n' + OPEN + "\n",
+      "",
       "works",
     ],
   ])(

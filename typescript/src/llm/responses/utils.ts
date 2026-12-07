@@ -9,6 +9,8 @@ import { parse as parsePartialJson } from "partial-json";
 
 import type { ZodLike } from "@/llm/tools";
 
+const JSON_FENCE = "```json";
+
 /**
  * A fence can frame the response, but not when it is part of a JSON string.
  * Ignore quotes in surrounding prose and skip escaped characters in strings.
@@ -22,6 +24,14 @@ function findCodeFence(text: string, marker: string): number {
   for (let i = 0; i < text.length; i++) {
     const char = text[i];
     if (inString) {
+      // A literal newline cannot occur inside a valid JSON string. An
+      // opening fence at the start of a line can still follow quoted prose.
+      if (marker === JSON_FENCE && text.startsWith(marker, i)) {
+        let start = i;
+        while (text[start - 1] === " " || text[start - 1] === "\t") start--;
+        const preceding = text[start - 1];
+        if (preceding === "\n" || preceding === "\r") return i;
+      }
       if (char === "\\") i++;
       else if (char === '"') inString = false;
       continue;
@@ -49,10 +59,10 @@ function findCodeFence(text: string, marker: string): number {
  */
 function stripJsonPreamble(text: string): string | null {
   // Handle markdown code blocks
-  const codeBlockStart = findCodeFence(text, "```json");
+  const codeBlockStart = findCodeFence(text, JSON_FENCE);
   if (codeBlockStart > -1) {
     // Skip past the ```json marker
-    text = text.slice(codeBlockStart + 7);
+    text = text.slice(codeBlockStart + JSON_FENCE.length);
     // Also handle closing ``` if present
     const codeBlockEnd = findCodeFence(text, "```");
     if (codeBlockEnd > -1) {
