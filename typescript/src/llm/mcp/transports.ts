@@ -87,7 +87,10 @@ interface MCPClientClass {
         text?: string;
         data?: string;
         mimeType?: string;
+        resource?: unknown;
       }[];
+      isError?: boolean;
+      structuredContent?: Record<string, unknown>;
     }>;
   };
 }
@@ -192,6 +195,7 @@ export async function stdioClient(
               text?: string;
               data?: string;
               mimeType?: string;
+              resource?: unknown;
               annotations?: unknown;
               meta?: unknown;
             };
@@ -200,10 +204,13 @@ export async function stdioClient(
               text: block.text,
               data: block.data,
               mimeType: block.mimeType,
+              resource: block.resource,
               annotations: block.annotations,
               meta: block.meta,
             };
           }),
+          isError: result.isError,
+          structuredContent: result.structuredContent,
         };
       },
       close: async () => {
@@ -306,6 +313,7 @@ export async function sseClient(
               text?: string;
               data?: string;
               mimeType?: string;
+              resource?: unknown;
               annotations?: unknown;
               meta?: unknown;
             };
@@ -314,10 +322,13 @@ export async function sseClient(
               text: block.text,
               data: block.data,
               mimeType: block.mimeType,
+              resource: block.resource,
               annotations: block.annotations,
               meta: block.meta,
             };
           }),
+          isError: result.isError,
+          structuredContent: result.structuredContent,
         };
       },
       close: async () => {
@@ -419,6 +430,7 @@ export async function streamableHttpClient(url: string): Promise<MCPResource> {
               text?: string;
               data?: string;
               mimeType?: string;
+              resource?: unknown;
               annotations?: unknown;
               meta?: unknown;
             };
@@ -427,10 +439,13 @@ export async function streamableHttpClient(url: string): Promise<MCPResource> {
               text: block.text,
               data: block.data,
               mimeType: block.mimeType,
+              resource: block.resource,
               annotations: block.annotations,
               meta: block.meta,
             };
           }),
+          isError: result.isError,
+          structuredContent: result.structuredContent,
         };
       },
       close: async () => {

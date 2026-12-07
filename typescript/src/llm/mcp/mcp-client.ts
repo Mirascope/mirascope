@@ -24,6 +24,7 @@ interface SerializedContentBlock {
   readonly text: string | null;
   readonly data: string | null;
   readonly mimeType: string | null;
+  readonly resource?: unknown;
   readonly annotations: unknown;
   readonly meta: unknown;
 }
@@ -43,6 +44,8 @@ export function serializeMCPContent(
       text: block.text ?? null,
       data: block.data ?? null,
       mimeType: block.mimeType ?? null,
+      // Only embedded resource blocks carry this field.
+      ...(block.resource !== undefined && { resource: block.resource }),
       annotations: block.annotations ?? null,
       meta: block.meta ?? null,
     }),
