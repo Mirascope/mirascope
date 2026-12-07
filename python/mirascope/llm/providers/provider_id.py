@@ -10,6 +10,7 @@ KnownProviderId: TypeAlias = Literal[
     "cheaperinference",  # Cheaper Inference provider via CheaperInferenceProvider
     "google",  # Google provider via GoogleProvider
     "groq",  # Groq provider via GroqProvider
+    "lunomi",  # Lunomi provider via LunomiProvider
     "minimax",  # MiniMax provider via MiniMaxProvider
     "mirascope",  # Mirascope Router provider via MirascopeProvider
     "mlx",  # Local inference powered by `mlx-lm`, via MLXProvider
@@ -29,6 +30,7 @@ OpenAICompletionsCompatibleProviderId: TypeAlias = Literal[
     "atlascloud",  # Atlas Cloud (OpenAI-compatible)
     "cheaperinference",  # Cheaper Inference (OpenAI-compatible)
     "groq",  # Groq (OpenAI-compatible)
+    "lunomi",  # Lunomi (OpenAI-compatible)
     "minimax",  # MiniMax (OpenAI-compatible)
     "ollama",  # Ollama (OpenAI-compatible)
     "openai",  # OpenAI via OpenAIProvider (routes to completions)

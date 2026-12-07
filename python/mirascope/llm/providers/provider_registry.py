@@ -14,6 +14,7 @@ from .base import Provider
 from .cheaperinference import CheaperInferenceProvider
 from .google import GoogleProvider
 from .groq import GroqProvider
+from .lunomi import LunomiProvider
 from .minimax import MiniMaxProvider
 from .mirascope import MirascopeProvider
 from .mlx import MLXProvider
@@ -100,6 +101,9 @@ DEFAULT_AUTO_REGISTER_SCOPES: dict[str, Sequence[ProviderDefault]] = {
     "cheaperinference/": [
         ProviderDefault("cheaperinference", "CHEAPER_INFERENCE_API_KEY"),
     ],
+    "lunomi/": [
+        ProviderDefault("lunomi", "LUNOMI_API_KEY"),
+    ],
     "xai/": [
         ProviderDefault("xai", "XAI_API_KEY"),
     ],
@@ -150,6 +154,8 @@ def provider_singleton(
             return GoogleProvider(api_key=api_key, base_url=base_url)
         case "groq":
             return GroqProvider(api_key=api_key, base_url=base_url)
+        case "lunomi":
+            return LunomiProvider(api_key=api_key, base_url=base_url)
         case "minimax":
             return MiniMaxProvider(api_key=api_key, base_url=base_url)
         case "mirascope":

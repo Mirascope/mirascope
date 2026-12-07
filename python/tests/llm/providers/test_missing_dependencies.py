@@ -418,6 +418,13 @@ class TestProviderStubs:
         # Should be importable without error
         assert CheaperInferenceProvider is not None
 
+    def test_lunomi_provider_is_importable(self) -> None:
+        """Test that LunomiProvider can be imported (will be real or stub)."""
+        from mirascope.llm.providers import LunomiProvider
+
+        # Should be importable without error
+        assert LunomiProvider is not None
+
     def test_requesty_provider_is_importable(self) -> None:
         """Test that RequestyProvider can be imported (will be real or stub)."""
         from mirascope.llm.providers import RequestyProvider

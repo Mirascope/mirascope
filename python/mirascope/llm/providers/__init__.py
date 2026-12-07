@@ -12,6 +12,7 @@ stub_module_if_missing("mirascope.llm.providers.atlascloud", "openai")
 stub_module_if_missing("mirascope.llm.providers.cheaperinference", "openai")
 stub_module_if_missing("mirascope.llm.providers.google", "google")
 stub_module_if_missing("mirascope.llm.providers.groq", "openai")
+stub_module_if_missing("mirascope.llm.providers.lunomi", "openai")
 stub_module_if_missing("mirascope.llm.providers.mlx", "mlx")
 stub_module_if_missing("mirascope.llm.providers.minimax", "openai")
 stub_module_if_missing("mirascope.llm.providers.openai", "openai")
@@ -33,6 +34,7 @@ from .base import BaseProvider, Provider
 from .cheaperinference import CheaperInferenceProvider
 from .google import GoogleModelId, GoogleProvider
 from .groq import GroqProvider
+from .lunomi import LunomiProvider
 from .minimax import MiniMaxModelId, MiniMaxProvider
 from .mirascope import MirascopeProvider
 from .mlx import MLXModelId, MLXProvider
@@ -66,6 +68,7 @@ __all__ = [
     "GoogleModelId",
     "GoogleProvider",
     "GroqProvider",
+    "LunomiProvider",
     "MLXModelId",
     "MLXProvider",
     "MiniMaxModelId",

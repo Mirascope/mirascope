@@ -25,6 +25,7 @@ def load_api_keys() -> None:
     os.environ.setdefault("CHEAPER_INFERENCE_API_KEY", "dummy-cheaperinference-key")
     os.environ.setdefault("GOOGLE_API_KEY", "dummy-google-key")
     os.environ.setdefault("GROQ_API_KEY", "dummy-groq-key")
+    os.environ.setdefault("LUNOMI_API_KEY", "dummy-lunomi-key")
     os.environ.setdefault("MIRASCOPE_API_KEY", "dummy-mirascope-key")
     os.environ.setdefault("ATLASCLOUD_API_KEY", "dummy-atlascloud-key")
     os.environ.setdefault("MINIMAX_API_KEY", "dummy-minimax-key")
