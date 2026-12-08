@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -34,6 +35,7 @@ from .....llm.content import (
     ToolCall,
     ToolOutput,
 )
+from .....llm.content.document import Base64DocumentSource, TextDocumentSource
 from .....llm.formatting import FormattableT
 from .....llm.messages import AssistantMessage, Message, SystemMessage
 from .....llm.responses.finish_reason import FinishReason
@@ -120,11 +122,28 @@ def _serialize_message_parts(
                         content=part.source.data,
                     )
                 )
-            case Document():  # pragma: no cover
-                raise NotImplementedError(
-                    "Document serialization is not yet supported by any provider. "
-                    "This will be implemented when provider support is added."
-                )
+            case Document():
+                if isinstance(part.source, Base64DocumentSource):
+                    document = gen_ai_types.BlobPart(
+                        type="blob",
+                        modality="document",
+                        mime_type=part.source.media_type,
+                        content=part.source.data,
+                    )
+                elif isinstance(part.source, TextDocumentSource):
+                    document = gen_ai_types.BlobPart(
+                        type="blob",
+                        modality="document",
+                        mime_type=part.source.media_type,
+                        content=base64.b64encode(
+                            part.source.data.encode("utf-8")
+                        ).decode("utf-8"),
+                    )
+                else:
+                    document = gen_ai_types.UriPart(
+                        type="uri", modality="document", uri=part.source.url
+                    )
+                serialized.append(document)
     return serialized
 
 
