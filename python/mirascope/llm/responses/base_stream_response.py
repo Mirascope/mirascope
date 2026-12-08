@@ -3,6 +3,7 @@
 from collections import deque
 from collections.abc import AsyncIterator, Iterator, Sequence
 from dataclasses import dataclass
+from types import TracebackType
 from typing import TYPE_CHECKING, Any, Generic, Literal, TypeAlias, TypeVar
 
 from ..content import (
@@ -166,7 +167,7 @@ class BaseStreamResponse(
     """Whether the stream has been fully consumed.
     
     This is True after all chunks have been processed from the underlying iterator.
-    When False, more content may be available by calling the stream methods.
+    A failed stream remains unconsumed and raises its error after replaying cached chunks.
     """
 
     def __init__(
@@ -237,6 +238,7 @@ class BaseStreamResponse(
         self.messages = list(input_messages) + [self._assistant_message]
 
         self._chunk_iterator = chunk_iterator
+        self._stream_failure: tuple[Exception, TracebackType | None] | None = None
         self._current_content: Text | Thought | None = None
         self._current_tool_calls: dict[str, ToolCall] = {}
 
@@ -531,12 +533,18 @@ class BaseSyncStreamResponse(BaseStreamResponse[ChunkIterator, ToolkitT, Formatt
 
             if self.consumed:
                 return
+            if self._stream_failure is not None:
+                error, traceback = self._stream_failure
+                raise error.with_traceback(traceback)
 
             try:
                 chunk = next(self._chunk_iterator)
             except StopIteration:
                 self.consumed = True
                 return
+            except Exception as error:
+                self._stream_failure = (error, error.__traceback__)
+                raise
 
             if chunk.type == "raw_stream_event_chunk":
                 self._raw_stream_events.append(chunk.raw_stream_event)
@@ -785,12 +793,18 @@ class BaseAsyncStreamResponse(
 
             if self.consumed:
                 return
+            if self._stream_failure is not None:
+                error, traceback = self._stream_failure
+                raise error.with_traceback(traceback)
 
             try:
                 chunk = await anext(self._chunk_iterator)
             except StopAsyncIteration:
                 self.consumed = True
                 return
+            except Exception as error:
+                self._stream_failure = (error, error.__traceback__)
+                raise
 
             if chunk.type == "raw_stream_event_chunk":
                 self._raw_stream_events.append(chunk.raw_stream_event)
