@@ -533,3 +533,64 @@ class TestStructuredStreamEdgeCases:
         assert len(final_partial) >= 2
         assert final_partial[0] == "item1"
         assert final_partial[1] == "item2"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
+@pytest.mark.parametrize("mode", ["json", "tool"])
+@pytest.mark.parametrize("first_reader", ["fresh", "drained", "paused"])
+async def test_structured_stream_replay_prefix(
+    asynchronous: bool,
+    mode: llm.FormattingMode,
+    first_reader: str,
+) -> None:
+    """Each reader parses the text prefix at its own position."""
+
+    class Book(BaseModel):
+        title: str
+
+    chunks: list[llm.StreamResponseChunk]
+    if mode == "json":
+        chunks = [
+            llm.TextStartChunk(),
+            llm.TextChunk(delta='{"title":"A'),
+            llm.TextEndChunk(),
+            llm.TextStartChunk(),
+            llm.TextChunk(delta="B"),
+            llm.TextChunk(delta='C"}'),
+            llm.TextEndChunk(),
+        ]
+    else:
+        chunks = [
+            llm.ToolCallStartChunk(
+                id="fmt", name="__mirascope_formatted_output_tool__"
+            ),
+            llm.ToolCallChunk(id="fmt", delta='{"title":"A'),
+            llm.ToolCallChunk(id="fmt", delta="B"),
+            llm.ToolCallChunk(id="fmt", delta='C"}'),
+            llm.ToolCallEndChunk(id="fmt"),
+        ]
+    format = llm.format(Book, mode=mode)
+    prefix: list[object] = []
+    if asynchronous:
+        async_response = create_async_stream_response_with_format(chunks, format)
+        async_reader = async_response.structured_stream()
+        if first_reader == "paused":
+            prefix.append(await anext(async_reader))
+        if first_reader != "fresh":
+            await async_response.finish()
+        prefix.extend([item async for item in async_reader])
+        assert async_response.parse() == Book(title="ABC")
+        assert async_response.consumed
+    else:
+        response = create_sync_stream_response_with_format(chunks, format)
+        reader = response.structured_stream()
+        if first_reader == "paused":
+            prefix.append(next(reader))
+        if first_reader != "fresh":
+            response.finish()
+        prefix.extend(reader)
+        assert response.parse() == Book(title="ABC")
+        assert response.consumed
+
+    assert [getattr(item, "title", None) for item in prefix] == ["A", "AB", "ABC"]

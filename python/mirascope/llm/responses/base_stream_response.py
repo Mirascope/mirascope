@@ -3,7 +3,7 @@
 from collections import deque
 from collections.abc import AsyncIterator, Iterator, Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Generic, Literal, TypeAlias, TypeVar
+from typing import TYPE_CHECKING, Any, Generic, Literal, TypeAlias, TypeVar, cast
 
 from ..content import (
     AssistantContentChunk,
@@ -30,6 +30,7 @@ from ..formatting import (
 from ..messages import AssistantMessage, Message
 from ..tools import FORMAT_TOOL_NAME, ToolkitT
 from ..types import Jsonable
+from . import _utils
 from .finish_reason import FinishReasonChunk
 from .root_response import RootResponse
 from .streams import (
@@ -613,6 +614,7 @@ class BaseSyncStreamResponse(BaseStreamResponse[ChunkIterator, ToolkitT, Formatt
         This method consumes the underlying stream chunk by chunk, yielding parsed
         partial outputs each time new content arrives. Each yielded value is a
         Partial[FormattableT] with optional fields that may be None until fully received.
+        Each iterator replays the same partial outputs when reading cached chunks.
 
         Example:
             >>> response = recommend_book.stream("fantasy")
@@ -634,17 +636,21 @@ class BaseSyncStreamResponse(BaseStreamResponse[ChunkIterator, ToolkitT, Formatt
         if self.format is None:
             raise ValueError("structured_stream() requires format parameter")
 
-        if is_output_parser(self.format.formattable):
+        formattable = self.format.formattable
+        if is_output_parser(formattable):
             raise NotImplementedError(
                 "structured_stream() not supported for OutputParser. "
                 "Use BaseModel or primitive types."
             )
 
+        # Replayed chunks may be behind the response's accumulated text.
+        text = ""
         for chunk in self.chunk_stream():
             if chunk.type == "text_chunk":
-                partial = self.parse(partial=True)
+                text += chunk.delta
+                partial = _utils.parse_partial_json(text, formattable)
                 if partial:
-                    yield partial
+                    yield cast(Partial[FormattableT], partial)
 
 
 class BaseAsyncStreamResponse(
@@ -868,6 +874,7 @@ class BaseAsyncStreamResponse(
         This method consumes the underlying stream chunk by chunk, yielding parsed
         partial outputs each time new content arrives. Each yielded value is a
         Partial[FormattableT] with optional fields that may be None until fully received.
+        Each iterator replays the same partial outputs when reading cached chunks.
 
         Example:
             >>> response = await recommend_book.stream("fantasy")
@@ -889,14 +896,18 @@ class BaseAsyncStreamResponse(
         if self.format is None:
             raise ValueError("structured_stream() requires format parameter")
 
-        if is_output_parser(self.format.formattable):
+        formattable = self.format.formattable
+        if is_output_parser(formattable):
             raise NotImplementedError(
                 "structured_stream() not supported for OutputParser. "
                 "Use BaseModel or primitive types."
             )
 
+        # Replayed chunks may be behind the response's accumulated text.
+        text = ""
         async for chunk in self.chunk_stream():
             if chunk.type == "text_chunk":
-                partial = self.parse(partial=True)
+                text += chunk.delta
+                partial = _utils.parse_partial_json(text, formattable)
                 if partial:
-                    yield partial
+                    yield cast(Partial[FormattableT], partial)
