@@ -3,6 +3,7 @@
 from typing import Any
 from unittest.mock import patch
 
+import pytest
 from openai.types.responses import Response, ResponseStreamEvent
 from pydantic import TypeAdapter
 
@@ -61,7 +62,7 @@ def _response_payload() -> dict[str, Any]:
     }
 
 
-def _events() -> list[ResponseStreamEvent]:
+def _events(*, idless: bool, out_of_order: bool) -> list[ResponseStreamEvent]:
     raw_events: list[dict[str, Any]] = [
         {
             "type": "response.output_item.added",
@@ -141,14 +142,32 @@ def _events() -> list[ResponseStreamEvent]:
             ),
         },
     ]
+    if idless:
+        del raw_events[0]["item"]["id"]
+    if out_of_order:
+        unknown = dict(
+            raw_events[3], item_id="fc_unmatched", output_index=1, delta="wrong"
+        )
+        unknown_end = dict(raw_events[6], item_id="fc_unmatched", output_index=1)
+        repeated_end = dict(raw_events[6])
+        raw_events[2:2] = [unknown, unknown_end]
+        raw_events.insert(-2, repeated_end)
+        for sequence, event in enumerate(raw_events, 1):
+            event["sequence_number"] = sequence
     return [_EVENT_ADAPTER.validate_python(event) for event in raw_events]
 
 
-def test_interleaved_parallel_tool_calls_keep_their_ids_and_args() -> None:
+@pytest.mark.parametrize(
+    ("idless", "out_of_order"), [(False, False), (True, False), (False, True)]
+)
+def test_interleaved_parallel_tool_calls_keep_their_ids_and_args(
+    idless: bool, out_of_order: bool
+) -> None:
     """Argument deltas identify their call by item_id, not by the last added item."""
     model = llm.Model("openai/gpt-5.6-terra:responses")
     with patch(
-        "openai.resources.responses.Responses.create", return_value=iter(_events())
+        "openai.resources.responses.Responses.create",
+        return_value=iter(_events(idless=idless, out_of_order=out_of_order)),
     ):
         response = model.stream(
             "Weather in Paris and time in UTC?", tools=[get_weather, get_time]
