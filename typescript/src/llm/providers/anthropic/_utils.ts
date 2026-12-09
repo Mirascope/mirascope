@@ -156,6 +156,7 @@ const THINKING_LEVEL_TO_BUDGET_MULTIPLIER: Record<
   low: 0.2,
   medium: 0.4,
   high: 0.6,
+  xhigh: 0.6,
   max: 0.8,
 };
 
@@ -171,6 +172,7 @@ const THINKING_LEVEL_TO_EFFORT: Record<
   low: "low",
   medium: "medium",
   high: "high",
+  xhigh: "high",
   max: "max",
 };
 

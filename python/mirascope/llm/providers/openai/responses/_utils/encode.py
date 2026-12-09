@@ -70,6 +70,7 @@ THINKING_LEVEL_TO_EFFORT: dict[ThinkingLevel, ReasoningEffort] = {
     "low": "low",
     "medium": "medium",
     "high": "high",
+    "xhigh": "xhigh",
     "max": "xhigh",
 }
 

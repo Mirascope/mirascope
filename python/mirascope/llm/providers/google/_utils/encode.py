@@ -43,6 +43,7 @@ THINKING_LEVEL_TO_BUDGET_MULTIPLIER: dict[ThinkingLevel, float] = {
     "low": 0.2,
     "medium": 0.4,
     "high": 0.6,
+    "xhigh": 0.6,
     "max": 0.8,
 }
 
@@ -55,6 +56,7 @@ THINKING_LEVEL_FOR_GEMINI_3_PRO: dict[ThinkingLevel, genai_types.ThinkingLevel] 
     "low": genai_types.ThinkingLevel.LOW,
     "medium": genai_types.ThinkingLevel.HIGH,
     "high": genai_types.ThinkingLevel.HIGH,
+    "xhigh": genai_types.ThinkingLevel.HIGH,
     "max": genai_types.ThinkingLevel.HIGH,
 }
 
@@ -67,6 +69,7 @@ THINKING_LEVEL_FOR_GEMINI_3_FLASH: dict[ThinkingLevel, genai_types.ThinkingLevel
     "low": genai_types.ThinkingLevel.LOW,
     "medium": genai_types.ThinkingLevel.MEDIUM,
     "high": genai_types.ThinkingLevel.HIGH,
+    "xhigh": genai_types.ThinkingLevel.HIGH,
     "max": genai_types.ThinkingLevel.HIGH,
 }
 

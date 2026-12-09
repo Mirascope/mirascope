@@ -9,6 +9,7 @@ from typing import Literal
 
 MiniMaxKnownModels = Literal[
     "minimax/MiniMax-M3.1-Flash",
+    "minimax/MiniMax-M4",
     "minimax/MiniMax-M3",
 ]
 """Current MiniMax model suggestions; explicit legacy and custom IDs remain valid."""

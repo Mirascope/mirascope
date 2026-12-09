@@ -144,6 +144,13 @@ export abstract class BaseOpenAICompletionsProvider extends BaseProvider {
     const { assistantMessage, finishReason, usage } = decodeResponse(
       openaiResponse,
       apiModelName,
+      featureInfo.interleavedReasoning
+        ? {
+            providerId: this.id,
+            modelId: args.modelId,
+            providerModelName: this.providerModelName(args.modelId),
+          }
+        : undefined,
     );
 
     return new Response({
@@ -189,7 +196,10 @@ export abstract class BaseOpenAICompletionsProvider extends BaseProvider {
       stream_options: { include_usage: true },
     });
 
-    const chunkIterator = decodeStream(stream);
+    const chunkIterator = decodeStream(
+      stream,
+      featureInfo.interleavedReasoning,
+    );
 
     return new StreamResponse({
       providerId: this.id,
@@ -232,6 +242,13 @@ export abstract class BaseOpenAICompletionsProvider extends BaseProvider {
     const { assistantMessage, finishReason, usage } = decodeResponse(
       openaiResponse,
       apiModelName,
+      featureInfo.interleavedReasoning
+        ? {
+            providerId: this.id,
+            modelId: args.modelId,
+            providerModelName: this.providerModelName(args.modelId),
+          }
+        : undefined,
     );
 
     return new ContextResponse({
@@ -278,7 +295,10 @@ export abstract class BaseOpenAICompletionsProvider extends BaseProvider {
       stream_options: { include_usage: true },
     });
 
-    const chunkIterator = decodeStream(stream);
+    const chunkIterator = decodeStream(
+      stream,
+      featureInfo.interleavedReasoning,
+    );
 
     return new ContextStreamResponse({
       providerId: this.id,

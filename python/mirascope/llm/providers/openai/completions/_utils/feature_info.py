@@ -39,6 +39,9 @@ class CompletionsModelFeatureInfo:
     is_reasoning_model: bool | None = None
     """Whether the model is a reasoning model. None means False (allow temperature)."""
 
+    interleaved_reasoning: bool = False
+    """Use native effort levels and replay reasoning_content on tool continuations."""
+
 
 def feature_info_for_openai_model(model_name: str) -> CompletionsModelFeatureInfo:
     """Get feature info for a base OpenAI model name."""

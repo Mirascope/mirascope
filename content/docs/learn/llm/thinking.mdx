@@ -18,7 +18,9 @@ Configure thinking via the `thinking` parameter, which accepts a `ThinkingConfig
 
 ### Thinking Levels
 
-The `level` field controls how much reasoning the model performs. If set to `"default"`, then we'll respect that provider's default behavior. Otherwise, you can configure it by choosing `"none"`, `"minimal"`, `"low"`, `"medium"`, `"high"`, or `"max"`.
+The `level` field controls how much reasoning the model performs. If set to `"default"`, then we'll respect that provider's default behavior. Otherwise, you can configure it by choosing `"none"`, `"minimal"`, `"low"`, `"medium"`, `"high"`, `"xhigh"`, or `"max"`.
+
+For `minimax/MiniMax-M4`, thinking is always enabled. Choose `low`, `medium`, `high`, `xhigh`, or `max`. The default is `max`.
 
 The interpretation of the thinking level depends on the model and provider. Some model's don't support thinking at all, while others don't allow you to disable it, or only support two levels, like `"low"` and `"high"`. Mirascope will choose the setting that best matches your chosen thinking level.
 

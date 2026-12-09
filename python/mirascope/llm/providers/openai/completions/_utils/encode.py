@@ -50,6 +50,7 @@ class ChatCompletionCreateKwargs(TypedDict, total=False):
     seed: int | Omit
     stop: str | list[str] | Omit
     reasoning_effort: shared_openai_types.ReasoningEffort | Omit
+    extra_body: dict[str, object]
 
 
 def _encode_document(
@@ -197,12 +198,17 @@ def _raw_message_has_format_tool(raw_message: object) -> bool:
 
 
 def _encode_assistant_message(
-    message: AssistantMessage, model_id: OpenAIModelId, encode_thoughts_as_text: bool
+    message: AssistantMessage,
+    model_id: OpenAIModelId,
+    encode_thoughts_as_text: bool,
+    *,
+    reuse_openai_message: bool = True,
 ) -> openai_types.ChatCompletionAssistantMessageParam:
     """Convert Mirascope `AssistantMessage` to OpenAI `ChatCompletionAssistantMessageParam`."""
 
     if (
-        message.provider_id in ("openai", "openai:completions")
+        reuse_openai_message
+        and message.provider_id in ("openai", "openai:completions")
         and message.provider_model_name
         == model_name(model_id=model_id, api_mode="completions")
         and message.raw_message
@@ -261,6 +267,10 @@ def _encode_assistant_message(
     return openai_types.ChatCompletionAssistantMessageParam(**message_params)
 
 
+class _InterleavedAssistantMessage(openai_types.ChatCompletionAssistantMessageParam):
+    reasoning_content: str
+
+
 def _encode_message(
     message: Message,
     model_id: OpenAIModelId,
@@ -278,7 +288,25 @@ def _encode_message(
     elif message.role == "user":
         return _encode_user_message(message, model_id, feature_info, provider_id)
     elif message.role == "assistant":
-        return [_encode_assistant_message(message, model_id, encode_thoughts_as_text)]
+        encoded = _encode_assistant_message(
+            message,
+            model_id,
+            encode_thoughts_as_text,
+            reuse_openai_message=not feature_info.interleaved_reasoning,
+        )
+        if (
+            feature_info.interleaved_reasoning
+            and message.provider_id == provider_id
+            and message.model_id == model_id
+            and encoded.get("tool_calls")
+            and isinstance(message.raw_message, dict)
+        ):
+            reasoning = message.raw_message.get("reasoning_content")
+            if isinstance(reasoning, str) and reasoning:
+                return [
+                    _InterleavedAssistantMessage(**encoded, reasoning_content=reasoning)
+                ]
+        return [encoded]
     else:
         raise ValueError(f"Unsupported role: {message.role}")  # pragma: no cover
 
@@ -400,6 +428,19 @@ def encode_request(
             kwargs["stop"] = param_accessor.stop_sequences
         if param_accessor.thinking is not None:
             thinking = param_accessor.thinking
+            if feature_info.interleaved_reasoning:
+                level = thinking["level"]
+                if level == "none":
+                    raise FeatureNotSupportedError(
+                        feature="Disabling thinking",
+                        provider_id=provider_id,
+                        model_id=model_id,
+                    )
+                if level != "default":
+                    # The compatible API also accepts max, outside OpenAI's typed enum.
+                    kwargs["extra_body"] = {
+                        "reasoning_effort": "low" if level == "minimal" else level
+                    }
             if thinking.get("encode_thoughts_as_text"):
                 encode_thoughts_as_text = True
 
