@@ -41,6 +41,21 @@ provider.add_span_processor(BatchSpanProcessor(exporter))
 ops.configure(tracer_provider=provider)
 ```
 
+### cetra
+
+[cetra](https://cetra.sh) is an open-source LLM observability and evaluation platform that ingests OpenTelemetry traces over OTLP. Install `cetra-sdk`, set `CETRA_API_KEY` (and `CETRA_BASE_URL` when self-hosting), and pass cetra's tracer provider to `ops.configure()`:
+
+```python
+import cetra
+
+from mirascope import ops
+
+cetra.init()
+ops.configure(tracer_provider=cetra.tracer_provider())
+```
+
+See the [cetra Mirascope guide](https://cetra.sh/docs/integrations/mirascope/) for a full example with tools and sessions.
+
 ### OTLP Exporter
 
 Export to any OpenTelemetry collector (Jaeger, Zipkin, Grafana Tempo, Datadog, etc.):
