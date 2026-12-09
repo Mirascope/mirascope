@@ -1,6 +1,8 @@
 """All readers of a Responses stream observe its terminal outcome."""
 
+import asyncio
 import json
+from collections.abc import AsyncIterator
 
 import httpx
 import pytest
@@ -166,5 +168,70 @@ async def test_sequential_responses_async_readers(
             [partial] = [item async for item in response.structured_stream()]
             _assert_item(partial)
             await response.finish()
+            assert response.consumed
+        assert len(requests) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("failed", [True, False])
+async def test_async_responses_overlapping_reader_does_not_poison_source(
+    failed: bool,
+    replay_source: tuple[
+        OpenAIResponsesProvider, httpx.MockTransport, list[httpx.Request]
+    ],
+) -> None:
+    provider, fixture_transport, requests = replay_source
+    entered = asyncio.Event()
+    release = asyncio.Event()
+
+    class GatedBody(httpx.AsyncByteStream):
+        def __init__(self, body: bytes) -> None:
+            self.body = body
+
+        async def __aiter__(self) -> AsyncIterator[bytes]:
+            entered.set()
+            await release.wait()
+            yield self.body
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        response = fixture_transport.handle_request(request)
+        return httpx.Response(
+            response.status_code,
+            headers=response.headers,
+            stream=GatedBody(response.content),
+        )
+
+    async with AsyncOpenAI(
+        api_key="fixture",
+        base_url=BASE_URL,
+        http_client=httpx.AsyncClient(transport=httpx.MockTransport(respond)),
+    ) as client:
+        provider.async_client = client
+        response = await llm.Model(MODEL_ID).stream_async(
+            "Return an item", format=llm.format(Item, mode="strict")
+        )
+        owner = response.text_stream()
+        contender = response.text_stream()
+        first = asyncio.ensure_future(anext(owner))
+        try:
+            await asyncio.wait_for(entered.wait(), timeout=2)
+            with pytest.raises(RuntimeError):
+                await asyncio.wait_for(anext(contender), timeout=2)
+        finally:
+            release.set()
+            assert await asyncio.wait_for(first, timeout=2) == TEXT
+
+        if failed:
+            with pytest.raises(llm.APIError, match="fixture terminal failure"):
+                _ = [delta async for delta in owner]
+            replay = response.structured_stream()
+            _assert_item(await anext(replay))
+            with pytest.raises(llm.APIError, match="fixture terminal failure"):
+                await anext(replay)
+            assert not response.consumed
+        else:
+            assert [delta async for delta in owner] == ["\n"]
+            [partial] = [item async for item in response.structured_stream()]
+            _assert_item(partial)
             assert response.consumed
         assert len(requests) == 1

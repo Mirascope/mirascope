@@ -660,6 +660,8 @@ class BaseAsyncStreamResponse(
 ):
     """A base class for asynchronous Stream Responses."""
 
+    _source_read_in_progress: bool = False
+
     async def streams(self) -> AsyncIterator[AsyncStream]:
         """Returns an async iterator that yields streams for each content part in the response.
 
@@ -797,6 +799,11 @@ class BaseAsyncStreamResponse(
                 error, traceback = self._stream_failure
                 raise error.with_traceback(traceback)
 
+            # A competing reader can replay cached chunks, but must not start
+            # another source advance or record a local collision as a source error.
+            if self._source_read_in_progress:
+                raise RuntimeError("The response already has a source read in progress")
+            self._source_read_in_progress = True
             try:
                 chunk = await anext(self._chunk_iterator)
             except StopAsyncIteration:
@@ -805,6 +812,8 @@ class BaseAsyncStreamResponse(
             except Exception as error:
                 self._stream_failure = (error, error.__traceback__)
                 raise
+            finally:
+                self._source_read_in_progress = False
 
             if chunk.type == "raw_stream_event_chunk":
                 self._raw_stream_events.append(chunk.raw_stream_event)
