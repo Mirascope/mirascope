@@ -763,6 +763,32 @@ describe("encodeToolSchema definitions", () => {
 });
 
 describe("buildRequestParams format response_format", () => {
+  it.each([
+    ["Page[Book]", "Page_Book"],
+    ["[] | !", "format"],
+  ])("sends a valid strict schema name for %j", (name, expected) => {
+    const format = {
+      ...defineFormat({
+        mode: "strict",
+        __schema: {
+          type: "object",
+          properties: { title: { type: "string" } },
+          required: ["title"],
+          additionalProperties: false,
+        },
+      }),
+      name,
+    };
+    const params = buildRequestParams(
+      "openai/gpt-4o:completions",
+      [user("Give me a book")],
+      undefined,
+      format,
+    );
+
+    expect(params.response_format).toHaveProperty("json_schema.name", expected);
+  });
+
   it("sets json_schema response_format for strict mode when strictSupport is true or undefined", () => {
     const schema = {
       type: "object" as const,

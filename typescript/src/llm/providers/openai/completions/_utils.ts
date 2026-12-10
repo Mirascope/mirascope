@@ -459,6 +459,14 @@ function prepareStrictSchema(value: unknown): unknown {
   return result;
 }
 
+function sanitizeSchemaName(name: string): string {
+  const sanitized = name
+    .replace(/[^A-Za-z0-9_-]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 64);
+  return sanitized || "format";
+}
+
 /**
  * Create an OpenAI strict json_schema response_format from a Mirascope Format.
  */
@@ -471,7 +479,7 @@ function createStrictResponseFormat(
     schema: Record<string, unknown>;
     strict: true;
   } = {
-    name: format.name,
+    name: sanitizeSchemaName(format.name),
     schema: prepareStrictSchema(format.schema) as Record<string, unknown>,
     strict: true,
   };
