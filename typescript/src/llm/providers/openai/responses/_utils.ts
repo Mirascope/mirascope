@@ -32,6 +32,7 @@ import type { OpenAIModelId } from "@/llm/providers/openai/model-id";
 import type { Usage } from "@/llm/responses/usage";
 import type { ToolSchema, Tools } from "@/llm/tools";
 
+import { uint8ArrayToBase64 } from "@/llm/content/image";
 import { FeatureNotSupportedError } from "@/llm/exceptions";
 import { ParamHandler } from "@/llm/providers/base";
 import { cacheWriteTokens } from "@/llm/providers/openai/_utils/cache-write";
@@ -114,7 +115,7 @@ function encodeDocument(doc: Document): ResponseInputFile {
     case "text_document_source":
       return {
         type: "input_file",
-        file_data: `data:${source.mediaType};base64,${btoa(source.data)}`,
+        file_data: `data:${source.mediaType};base64,${uint8ArrayToBase64(new TextEncoder().encode(source.data))}`,
         filename: "document.txt",
       };
     case "url_document_source":

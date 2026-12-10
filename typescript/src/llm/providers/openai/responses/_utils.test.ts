@@ -255,6 +255,72 @@ describe("document encoding", () => {
     });
   });
 
+  it("encodes Latin-1 text document source as UTF-8 base64 input_file", () => {
+    const text = "Café résumé";
+    const doc: Document = {
+      type: "document",
+      source: {
+        type: "text_document_source",
+        data: text,
+        mediaType: "text/plain",
+      },
+    };
+    const messages = [user(["Read this", doc])];
+
+    const params = buildRequestParams(
+      "openai/gpt-4o:responses",
+      messages,
+      undefined,
+      undefined,
+      {},
+    );
+
+    expect(params.input).toContainEqual({
+      role: "user",
+      content: [
+        { type: "input_text", text: "Read this" },
+        {
+          type: "input_file",
+          file_data: `data:text/plain;base64,${Buffer.from(text, "utf-8").toString("base64")}`,
+          filename: "document.txt",
+        },
+      ],
+    });
+  });
+
+  it("encodes non-Latin1 Unicode text document source as UTF-8 base64 input_file", () => {
+    const text = "Hello 日本語 🚀";
+    const doc: Document = {
+      type: "document",
+      source: {
+        type: "text_document_source",
+        data: text,
+        mediaType: "text/plain",
+      },
+    };
+    const messages = [user(["Read this", doc])];
+
+    const params = buildRequestParams(
+      "openai/gpt-4o:responses",
+      messages,
+      undefined,
+      undefined,
+      {},
+    );
+
+    expect(params.input).toContainEqual({
+      role: "user",
+      content: [
+        { type: "input_text", text: "Read this" },
+        {
+          type: "input_file",
+          file_data: `data:text/plain;base64,${Buffer.from(text, "utf-8").toString("base64")}`,
+          filename: "document.txt",
+        },
+      ],
+    });
+  });
+
   it("encodes URL document source as input_file with file_url", () => {
     const doc = Document.fromUrl("https://example.com/doc.pdf");
     const messages = [user(["Read this", doc])];
