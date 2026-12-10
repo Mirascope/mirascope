@@ -740,6 +740,8 @@ export function buildRequestParams(
           );
         }
         requestParams.thinking = { type: "enabled", budget_tokens: budget };
+        // Manual extended thinking rejects forced tool use. Keep the tools and use the default auto choice.
+        delete requestParams.tool_choice;
       }
       // If budget === -1, don't set thinking (use provider default)
     }
