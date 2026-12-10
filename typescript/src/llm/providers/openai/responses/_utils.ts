@@ -33,7 +33,7 @@ import type { Usage } from "@/llm/responses/usage";
 import type { ToolSchema, Tools } from "@/llm/tools";
 
 import { uint8ArrayToBase64 } from "@/llm/content/image";
-import { FeatureNotSupportedError } from "@/llm/exceptions";
+import { APIError, FeatureNotSupportedError } from "@/llm/exceptions";
 import { ParamHandler } from "@/llm/providers/base";
 import { cacheWriteTokens } from "@/llm/providers/openai/_utils/cache-write";
 import { modelName } from "@/llm/providers/openai/model-id";
@@ -541,6 +541,13 @@ export function decodeResponse(
   finishReason: FinishReason | null;
   usage: Usage | null;
 } {
+  if (response.status === "failed") {
+    throw new APIError(
+      `OpenAI response failed: ${response.error?.code ?? "unknown_error"}: ${response.error?.message ?? "no error message"}`,
+      { provider: "openai" },
+    );
+  }
+
   const content = decodeContent(response.output, includeThoughts);
   const finishReason = decodeFinishReason(response);
 

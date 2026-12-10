@@ -12,7 +12,7 @@ import { describe, it, expect, vi } from "vitest";
 import type { AssistantMessage } from "@/llm/messages";
 
 import { Audio, Document, Image } from "@/llm/content";
-import { FeatureNotSupportedError } from "@/llm/exceptions";
+import { APIError, FeatureNotSupportedError } from "@/llm/exceptions";
 import { user } from "@/llm/messages";
 import {
   computeReasoning,
@@ -412,6 +412,21 @@ describe("raw message round-tripping", () => {
     );
 
     expect(assistantMessage.providerModelName).toBe("gpt-4o:responses");
+  });
+
+  it.each([
+    [{ code: "server_error", message: "Try again" }, "server_error: Try again"],
+    [null, "unknown_error: no error message"],
+  ])("raises for a failed response with error %j", (error, detail) => {
+    const response = {
+      ...mockOpenAIResponse,
+      status: "failed",
+      error,
+    } as OpenAIResponse;
+
+    expect(() => decodeResponse(response, "openai/gpt-4o:responses")).toThrow(
+      new APIError(`OpenAI response failed: ${detail}`, { provider: "openai" }),
+    );
   });
 
   it("encodeMessages reuses rawMessage for matching assistant messages", () => {
