@@ -71,7 +71,9 @@ export function inferAudioType(data: Uint8Array): AudioMimeType {
         data[1] === 0xf3 ||
         data[1] === 0xf2 ||
         data[1] === 0xe3 ||
-        data[1] === 0xe2))
+        data[1] === 0xe2) &&
+      data[2]! >> 4 !== 0x0f &&
+      ((data[2]! >> 2) & 0x03) !== 0x03)
   ) {
     return "audio/mp3";
   }
