@@ -90,7 +90,8 @@ def sanitize_schema_name(name: str) -> str:
     OpenAI only accepts names matching `^[a-zA-Z0-9_-]+$` (max 64 chars), but format
     names can be things like `int | None` or `Page[Book]` for generic models.
     """
-    return re.sub(r"[^a-zA-Z0-9_-]+", "_", name).strip("_")[:64]
+    sanitized = re.sub(r"[^a-zA-Z0-9_-]+", "_", name).strip("_")[:64]
+    return sanitized or "format"
 
 
 def add_system_instructions(
