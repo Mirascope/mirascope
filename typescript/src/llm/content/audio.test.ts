@@ -203,6 +203,21 @@ describe("inferAudioType", () => {
     expect(inferAudioType(data)).toBe("audio/mp3");
   });
 
+  it.each([0xf0, 0x9c])(
+    "rejects reserved MPEG bitrate or sample rate index (%i)",
+    (header) => {
+      const data = new Uint8Array(12);
+      data.set([0xff, 0xf3, header]);
+      expect(() => inferAudioType(data)).toThrow(/Unsupported audio type/);
+    },
+  );
+
+  it("accepts the free bitrate index", () => {
+    const data = new Uint8Array(12);
+    data.set([0xff, 0xf3, 0x00]);
+    expect(inferAudioType(data)).toBe("audio/mp3");
+  });
+
   it("detects AIFF", () => {
     const data = new Uint8Array([
       0x46, 0x4f, 0x52, 0x4d, 0x00, 0x00, 0x00, 0x00, 0x41, 0x49, 0x46, 0x46,
