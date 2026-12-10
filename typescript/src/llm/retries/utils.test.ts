@@ -68,6 +68,23 @@ describe("calculateDelay", () => {
     expect(unique.size).toBeGreaterThan(1);
   });
 
+  it("varies near the cap without exceeding maxDelay", () => {
+    const config = new RetryConfig({
+      initialDelay: 1,
+      backoffMultiplier: 10,
+      maxDelay: 5,
+      jitter: 0.5,
+    });
+    const random = vi
+      .spyOn(Math, "random")
+      .mockReturnValueOnce(0)
+      .mockReturnValueOnce(1);
+
+    expect(calculateDelay(config, 1)).toBe(0.5);
+    expect(calculateDelay(config, 2)).toBe(5);
+    random.mockRestore();
+  });
+
   it("ensures delay is non-negative with jitter", () => {
     const config = new RetryConfig({
       initialDelay: 0.1,
