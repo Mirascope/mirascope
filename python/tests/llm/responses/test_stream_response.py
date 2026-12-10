@@ -694,6 +694,44 @@ class TestToolCallSupport:
 
 
 @pytest.mark.parametrize("is_async", [False, True], ids=["sync", "async"])
+@pytest.mark.parametrize(
+    ("delta", "expected_args"),
+    [(None, "{}"), (" \t", "{}"), (' {"value": 1} ', ' {"value": 1} ')],
+    ids=["no-deltas", "whitespace", "populated"],
+)
+@pytest.mark.asyncio
+async def test_collected_tool_call_matches_completed_response(
+    is_async: bool, delta: str | None, expected_args: str
+) -> None:
+    chunks: list[llm.StreamResponseChunk] = [
+        llm.ToolCallStartChunk(id="tool_1", name="lookup"),
+    ]
+    if delta is not None:
+        chunks.append(llm.ToolCallChunk(id="tool_1", delta=delta))
+    chunks.append(llm.ToolCallEndChunk(id="tool_1"))
+
+    if is_async:
+        async_response = create_async_stream_response(chunks)
+        async_streams = async_response.streams()
+        async_stream = await anext(async_streams)
+        assert isinstance(async_stream, llm.AsyncToolCallStream)
+        collected = await async_stream.collect()
+        assert async_stream.partial_args == (delta or "")
+        completed = async_response.tool_calls[0]
+    else:
+        response = create_sync_stream_response(chunks)
+        streams = response.streams()
+        stream = next(streams)
+        assert isinstance(stream, llm.ToolCallStream)
+        collected = stream.collect()
+        assert stream.partial_args == (delta or "")
+        completed = response.tool_calls[0]
+
+    assert completed.args == expected_args
+    assert collected == completed
+
+
+@pytest.mark.parametrize("is_async", [False, True], ids=["sync", "async"])
 @pytest.mark.asyncio
 async def test_interleaved_streams_remain_incremental(is_async: bool) -> None:
     chunks: list[llm.StreamResponseChunk] = [
