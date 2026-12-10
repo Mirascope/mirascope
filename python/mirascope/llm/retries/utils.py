@@ -71,10 +71,11 @@ def calculate_delay(config: RetryConfig, attempt_for_model: int) -> float:
     # Cap at max_delay
     delay = min(delay, config.max_delay)
 
-    # Apply jitter if configured
+    # Bound the sample itself so delays can still vary near the cap.
     if config.jitter > 0:
         jitter_range = delay * config.jitter
-        delay = delay + random.uniform(-jitter_range, jitter_range)
+        upper_jitter = min(jitter_range, config.max_delay - delay)
+        delay += random.uniform(-jitter_range, upper_jitter)
         # Ensure delay doesn't go negative
         delay = max(0, delay)
 
