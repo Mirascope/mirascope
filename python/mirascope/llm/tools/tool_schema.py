@@ -347,18 +347,47 @@ class ToolSchema(Generic[ToolFnT]):
             if name in self.parameters.properties
         }
 
-    def _parse_args(self, tool_call: ToolCall) -> dict[str, Any]:
+    @cached_property
+    def _positional_only_parameters(self) -> tuple[inspect.Parameter, ...]:
+        """Find positional-only parameters exposed in the tool's schema."""
+        return tuple(
+            param
+            for param in inspect.signature(self.fn).parameters.values()
+            if param.kind is inspect.Parameter.POSITIONAL_ONLY
+            and param.name in self.parameters.properties
+        )
+
+    def _parse_args(self, tool_call: ToolCall) -> tuple[list[Any], dict[str, Any]]:
         """Decode tool arguments while retaining their annotated Python types."""
-        kwargs = json.loads(
+        args: list[Any] = []
+        decoded: object = json.loads(
             tool_call.args if tool_call.args and tool_call.args.strip() else "{}"
         )
-        if isinstance(kwargs, dict):
+        kwargs = cast(dict[str, Any], decoded)
+        if isinstance(decoded, dict):
             for name, adapter in self._argument_adapters.items():
                 if name in kwargs:
                     # JSON mode also supports dates and tuples in strict models.
                     kwargs[name] = adapter.validate_json(json.dumps(kwargs[name]))
-        # Leave omitted defaults and unexpected arguments to the callable.
-        return cast(dict[str, Any], kwargs)
+
+            parameters = self._positional_only_parameters
+            last_supplied = max(
+                (i for i, param in enumerate(parameters) if param.name in kwargs),
+                default=-1,
+            )
+            # Fill earlier defaulted slots so later values keep their position.
+            for param in parameters[: last_supplied + 1]:
+                if param.name in kwargs:
+                    args.append(kwargs.pop(param.name))
+                elif param.default is inspect.Parameter.empty:
+                    raise TypeError(
+                        f"Missing required positional tool argument: {param.name!r}"
+                    )
+                else:
+                    args.append(param.default)
+
+        # Leave remaining omitted defaults and unexpected arguments to the callable.
+        return args, kwargs
 
 
 AnyToolSchema: TypeAlias = ToolSchema[AnyToolFn]
