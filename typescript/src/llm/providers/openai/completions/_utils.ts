@@ -424,6 +424,65 @@ function encodeAssistantMessage(
 }
 
 /**
+ * Recursively normalize a JSON schema for OpenAI strict mode:
+ * - sets additionalProperties: false on object schemas when not specified
+ * - lists all property keys in required on object schemas
+ */
+function prepareStrictSchema(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(prepareStrictSchema);
+  }
+  if (typeof value !== "object" || value === null) {
+    return value;
+  }
+  const schema = value as Record<string, unknown>;
+  const result: Record<string, unknown> = {};
+  for (const [key, child] of Object.entries(schema)) {
+    result[key] = prepareStrictSchema(child);
+  }
+  if (schema.type === "object") {
+    if (!("additionalProperties" in result)) {
+      result.additionalProperties = false;
+    }
+    if (
+      typeof result.properties === "object" &&
+      result.properties !== null &&
+      !Array.isArray(result.properties)
+    ) {
+      result.required = Object.keys(
+        result.properties as Record<string, unknown>,
+      );
+    }
+  }
+  return result;
+}
+
+/**
+ * Create an OpenAI strict json_schema response_format from a Mirascope Format.
+ */
+function createStrictResponseFormat(
+  format: Format,
+): NonNullable<ChatCompletionCreateParamsNonStreaming["response_format"]> {
+  const jsonSchema: {
+    name: string;
+    description?: string;
+    schema: Record<string, unknown>;
+    strict: true;
+  } = {
+    name: format.name,
+    schema: prepareStrictSchema(format.schema) as Record<string, unknown>,
+    strict: true,
+  };
+  if (format.description) {
+    jsonSchema.description = format.description;
+  }
+  return {
+    type: "json_schema",
+    json_schema: jsonSchema,
+  };
+}
+
+/**
  * Build the request parameters for the OpenAI Chat Completions API.
  *
  * This function performs strict param checking - any unhandled params will
@@ -487,9 +546,18 @@ export function buildRequestParams(
       }
     }
 
-    // Handle format-based tool and instructions
+    // Handle format-based tool, response_format, and instructions
     if (format) {
-      if (format.mode === "tool") {
+      if (format.mode === "strict") {
+        if (featureInfo?.strictSupport === false) {
+          throw new FeatureNotSupportedError(
+            "formatting_mode:strict",
+            "openai:completions",
+            modelId,
+          );
+        }
+        requestParams.response_format = createStrictResponseFormat(format);
+      } else if (format.mode === "tool") {
         const formatToolSchema = format.createToolSchema();
         allEncodedTools.push(encodeToolSchema(formatToolSchema));
 
@@ -504,6 +572,11 @@ export function buildRequestParams(
             function: { name: formatToolSchema.name },
           };
         }
+      } else if (
+        format.mode === "json" &&
+        featureInfo?.jsonObjectSupport === true
+      ) {
+        requestParams.response_format = { type: "json_object" };
       }
 
       // Add formatting instructions as a system message
