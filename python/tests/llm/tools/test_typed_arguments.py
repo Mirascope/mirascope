@@ -161,3 +161,91 @@ async def test_direct_calls_preserve_model_instances() -> None:
     assert (
         inspect.signature(describe_trip.fn).parameters["trip"].default is DEFAULT_TRIP
     )
+
+
+DEFAULT_BOOK_DAY = date(2026, 12, 3)
+
+
+@llm.tool
+def book_on_day(
+    city: str = "London", day: date = DEFAULT_BOOK_DAY, /, *, suffix: str = "!"
+) -> str:
+    return f"{city} on {day.isoformat()}{suffix}"
+
+
+@llm.tool
+async def book_on_day_async(
+    city: str = "London", day: date = DEFAULT_BOOK_DAY, /, *, suffix: str = "!"
+) -> str:
+    return book_on_day(city, day, suffix=suffix)
+
+
+@llm.tool
+def book_on_day_context(
+    ctx: llm.Context[str],
+    city: str = "London",
+    day: date = DEFAULT_BOOK_DAY,
+    /,
+    *,
+    suffix: str = "!",
+) -> str:
+    return ctx.deps + book_on_day(city, day, suffix=suffix)
+
+
+@llm.tool
+async def book_on_day_async_context(
+    ctx: llm.Context[str],
+    city: str = "London",
+    day: date = DEFAULT_BOOK_DAY,
+    /,
+    *,
+    suffix: str = "!",
+) -> str:
+    return ctx.deps + book_on_day(city, day, suffix=suffix)
+
+
+@pytest.mark.parametrize(
+    "tool",
+    [book_on_day, book_on_day_async, book_on_day_context, book_on_day_async_context],
+)
+@pytest.mark.parametrize(
+    ("args", "expected"),
+    [
+        ('{"suffix": "?", "day": "2026-12-04"}', "London on 2026-12-04?"),
+        ('{"day": "2026-12-04", "city": "Paris"}', "Paris on 2026-12-04!"),
+        ("{}", "London on 2026-12-03!"),
+    ],
+)
+@pytest.mark.asyncio
+async def test_tool_calls_bind_positional_only_arguments(
+    tool: llm.Tool | llm.AsyncTool | llm.ContextTool[str] | llm.AsyncContextTool[str],
+    args: str,
+    expected: str,
+) -> None:
+    assert set(tool.parameters.properties) == {"city", "day", "suffix"}
+    call = llm.ToolCall(id="positional", name=tool.name, args=args)
+    ctx = llm.Context(deps="Trip: ")
+    if isinstance(tool, llm.AsyncContextTool):
+        output = await tool.execute(ctx, call)
+        expected = ctx.deps + expected
+    elif isinstance(tool, llm.ContextTool):
+        output = tool.execute(ctx, call)
+        expected = ctx.deps + expected
+    elif isinstance(tool, llm.AsyncTool):
+        output = await tool.execute(call)
+    else:
+        output = tool.execute(call)
+    assert output.error is None
+    assert output.result == expected
+
+
+def test_tool_call_cannot_skip_a_required_positional_only_argument() -> None:
+    @llm.tool
+    def connect(first: str, second: str, /) -> str:
+        return first + second
+
+    call = llm.ToolCall(id="missing", name=connect.name, args='{"second": "Paris"}')
+    output = connect.execute(call)
+    assert isinstance(output.error, llm.ToolExecutionError)
+    assert isinstance(output.error.tool_exception, TypeError)
+    assert "first" in str(output.error.tool_exception)

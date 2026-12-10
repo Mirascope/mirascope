@@ -2,8 +2,30 @@
 
 from pathlib import Path
 
+import pytest
+
 from mirascope import llm
+from mirascope.llm.providers.openai.model_id import ApiMode, model_name
 from mirascope.llm.providers.openai.provider import choose_api_mode
+
+
+@pytest.mark.parametrize(
+    ("model_id", "api_mode", "expected"),
+    [
+        ("openai/gpt-4o", None, "gpt-4o"),
+        ("openai/gpt-4o:responses", None, "gpt-4o"),
+        ("openai/gpt-4o:responses", "responses", "gpt-4o:responses"),
+        ("openai/gpt-4o:completions", "responses", "gpt-4o:responses"),
+        (
+            "vllm/meta-llama/Llama-3.2-1B-Instruct",
+            None,
+            "meta-llama/Llama-3.2-1B-Instruct",
+        ),
+    ],
+)
+def test_model_name(model_id: str, api_mode: ApiMode | None, expected: str) -> None:
+    """Test scope removal and API suffix handling."""
+    assert model_name(model_id, api_mode) == expected
 
 
 def test_choose_api_mode_explicit_completions_suffix() -> None:

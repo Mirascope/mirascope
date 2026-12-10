@@ -20,6 +20,7 @@ import {
   encodeMessages,
   decodeResponse,
   buildRequestParams,
+  encodeToolSchema,
 } from "@/llm/providers/openai/completions/_utils";
 import { featureInfoForOpenAIModel } from "@/llm/providers/openai/completions/_utils/feature-info";
 import { FinishReason } from "@/llm/responses/finish-reason";
@@ -672,6 +673,56 @@ describe("document encoding", () => {
     });
   });
 
+  it("encodes Latin-1 text document source as UTF-8 base64 file", () => {
+    const text = "Café résumé";
+    const doc: Document = {
+      type: "document",
+      source: {
+        type: "text_document_source",
+        data: text,
+        mediaType: "text/plain",
+      },
+    };
+    const messages = [user(["Read this", doc])];
+
+    const params = buildRequestParams("openai/gpt-4o:completions", messages);
+
+    const content = (params.messages[0] as { content: unknown[] }).content;
+    expect(content).toHaveLength(2);
+    expect(content[1]).toEqual({
+      type: "file",
+      file: {
+        file_data: `data:text/plain;base64,${Buffer.from(text, "utf-8").toString("base64")}`,
+        filename: "document.txt",
+      },
+    });
+  });
+
+  it("encodes non-Latin1 Unicode text document source as UTF-8 base64 file", () => {
+    const text = "Hello 日本語 🚀";
+    const doc: Document = {
+      type: "document",
+      source: {
+        type: "text_document_source",
+        data: text,
+        mediaType: "text/plain",
+      },
+    };
+    const messages = [user(["Read this", doc])];
+
+    const params = buildRequestParams("openai/gpt-4o:completions", messages);
+
+    const content = (params.messages[0] as { content: unknown[] }).content;
+    expect(content).toHaveLength(2);
+    expect(content[1]).toEqual({
+      type: "file",
+      file: {
+        file_data: `data:text/plain;base64,${Buffer.from(text, "utf-8").toString("base64")}`,
+        filename: "document.txt",
+      },
+    });
+  });
+
   it("throws FeatureNotSupportedError for URL document source", () => {
     const doc = Document.fromUrl("https://example.com/doc.pdf");
     const messages = [user(["Read this", doc])];
@@ -679,5 +730,32 @@ describe("document encoding", () => {
     expect(() =>
       buildRequestParams("openai/gpt-4o:completions", messages),
     ).toThrow(FeatureNotSupportedError);
+  });
+});
+
+describe("encodeToolSchema definitions", () => {
+  const properties = { node: { $ref: "#/$defs/Node" } };
+  const $defs = {
+    Node: { type: "object", properties: { child: { $ref: "#/$defs/Node" } } },
+  };
+  const tool = {
+    name: "walk",
+    description: "Walk a tree.",
+    parameters: {
+      type: "object" as const,
+      properties,
+      required: ["node"],
+      additionalProperties: false as const,
+      $defs,
+    },
+  };
+
+  it("keeps the $defs referenced by nested parameters", () => {
+    expect(encodeToolSchema(tool)).toHaveProperty("function.parameters", {
+      type: "object",
+      properties,
+      required: ["node"],
+      $defs,
+    });
   });
 });
