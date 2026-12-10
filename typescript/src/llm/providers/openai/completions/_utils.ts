@@ -28,6 +28,7 @@ import type { AssistantMessage, Message } from "@/llm/messages";
 import type { Params } from "@/llm/models";
 import type { CompletionsModelFeatureInfo } from "@/llm/providers/openai/completions/_utils/feature-info";
 import type { OpenAIModelId } from "@/llm/providers/openai/model-id";
+import type { ProviderId } from "@/llm/providers/provider-id";
 import type { Usage } from "@/llm/responses/usage";
 import type { ToolSchema, Tools } from "@/llm/tools";
 
@@ -215,11 +216,12 @@ export function encodeMessages(
   encodeThoughtsAsText: boolean = false,
   modelId?: OpenAIModelId,
   featureInfo?: CompletionsModelFeatureInfo,
+  providerId: ProviderId = "openai",
+  providerModelName?: string,
 ): ChatCompletionMessageParam[] {
   const openaiMessages: ChatCompletionMessageParam[] = [];
-  const expectedProviderModelName = modelId
-    ? modelName(modelId, "completions")
-    : null;
+  const expectedProviderModelName =
+    providerModelName ?? (modelId ? modelName(modelId, "completions") : null);
 
   for (const message of messages) {
     if (message.role === "system") {
@@ -242,7 +244,7 @@ export function encodeMessages(
     } else if (message.role === "assistant") {
       // Check if we can reuse the raw message (from same provider/model)
       if (
-        message.providerId === "openai" &&
+        message.providerId === providerId &&
         expectedProviderModelName &&
         message.providerModelName === expectedProviderModelName &&
         message.rawMessage &&
@@ -503,6 +505,8 @@ export function buildRequestParams(
   params: Params = {},
   featureInfo?: CompletionsModelFeatureInfo,
   apiModelName?: string,
+  providerId: ProviderId = "openai",
+  providerModelName?: string,
 ): ChatCompletionCreateParamsNonStreaming {
   return ParamHandler.with(params, "openai", modelId, (p) => {
     const thinkingConfig = p.get("thinking");
@@ -516,6 +520,8 @@ export function buildRequestParams(
       encodeThoughtsAsText,
       modelId,
       featureInfo,
+      providerId,
+      providerModelName,
     );
 
     const requestParams: ChatCompletionCreateParamsNonStreaming = {
@@ -670,6 +676,8 @@ function serializeMessage(
 export function decodeResponse(
   response: ChatCompletion,
   modelId: OpenAIModelId,
+  providerId: ProviderId = "openai",
+  providerModelName?: string,
 ): {
   assistantMessage: AssistantMessage;
   finishReason: FinishReason | null;
@@ -692,9 +700,9 @@ export function decodeResponse(
     role: "assistant",
     content,
     name: null,
-    providerId: "openai",
+    providerId,
     modelId,
-    providerModelName: modelName(modelId, "completions"),
+    providerModelName: providerModelName ?? modelName(modelId, "completions"),
     rawMessage:
       serializedRawMessage as unknown as AssistantMessage["rawMessage"],
   };
