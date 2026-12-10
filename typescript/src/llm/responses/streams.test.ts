@@ -210,9 +210,28 @@ describe("ToolCallStream", () => {
       type: "tool_call",
       id: "call-3",
       name: "no_args_tool",
-      args: "",
+      args: "{}",
     });
     expect(stream.partialArgs).toBe("");
+  });
+
+  it("normalizes whitespace-only tool arguments", async () => {
+    const chunks: ToolCallChunk[] = [
+      {
+        type: "tool_call_chunk",
+        contentType: "tool_call",
+        id: "call-4",
+        delta: " \t",
+      },
+    ];
+    const stream = new ToolCallStream(
+      "call-4",
+      "no_args_tool",
+      arrayToAsyncIterator(chunks),
+    );
+
+    expect((await stream.collect()).args).toBe("{}");
+    expect(stream.partialArgs).toBe(" \t");
   });
 });
 
