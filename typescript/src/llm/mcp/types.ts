@@ -42,6 +42,7 @@ export interface MCPContentBlock {
   readonly text?: string;
   readonly data?: string;
   readonly mimeType?: string;
+  readonly resource?: unknown;
   readonly annotations?: unknown;
   readonly meta?: unknown;
 }
