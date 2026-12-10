@@ -145,44 +145,66 @@ export function parsePartial<T>(
   validator?: ZodLike,
   unwrapKey?: string,
 ): T | null {
+  const value = parsePartialValue<T>(jsonText, validator, unwrapKey);
+  return value === NO_PARTIAL ? null : value;
+}
+
+/** Distinguish an absent partial from a completed nullable result for streaming. */
+export const NO_PARTIAL = Symbol("no partial response");
+
+export function parsePartialForStream<T>(
+  jsonText: string,
+  validator?: ZodLike,
+  unwrapKey?: string,
+): T | typeof NO_PARTIAL {
+  return parsePartialValue<T>(jsonText, validator, unwrapKey, true);
+}
+
+function parsePartialValue<T>(
+  jsonText: string,
+  validator?: ZodLike,
+  unwrapKey?: string,
+  streaming = false,
+): T | typeof NO_PARTIAL {
   const stripped = stripJsonPreamble(jsonText);
   if (!stripped) {
-    return null;
+    return NO_PARTIAL;
   }
 
   try {
-    // Use partial-json library for robust partial parsing
-    // The library returns `any`, so we cast to `unknown` for type safety
     let parsed: unknown = parsePartialJson(stripped);
 
-    // Unwrap if schema was wrapped (non-object types like arrays)
     if (unwrapKey && typeof parsed === "object" && parsed !== null) {
       parsed = (parsed as Record<string, unknown>)[unwrapKey];
       if (parsed === undefined) {
-        return null;
+        return NO_PARTIAL;
       }
     }
 
-    // If no validator, return parsed directly
-    if (!validator) {
-      return parsed as T;
+    if (validator) {
+      // Partial values do not need to validate. A null is special: the
+      // partial parser may synthesize it before the JSON value is complete.
+      const result = validator.safeParse(parsed);
+      if (result.success) {
+        if (streaming && result.data === null) {
+          if (!unwrapKey) return NO_PARTIAL;
+          const complete = JSON.parse(
+            extractSerializedJson(jsonText),
+          ) as Record<string, unknown>;
+          const explicit = Object.entries(complete).some(
+            ([key, value]) => key === unwrapKey && value === null,
+          );
+          return explicit ? (result.data as T) : NO_PARTIAL;
+        }
+        return result.data as T;
+      }
     }
 
-    // Try to validate with Zod
-    // For partial parsing, we use safeParse and accept whatever succeeds
-    // since the data may be incomplete
-    const result = validator.safeParse(parsed);
-    if (result.success) {
-      return result.data as T;
-    }
-
-    // If validation fails on partial data, still return the parsed value
-    // This is expected during streaming when not all fields are present yet
-    return parsed as T;
+    return streaming && parsed === null ? NO_PARTIAL : (parsed as T);
     /* v8 ignore start -- defensive: partial-json library is designed to not throw */
   } catch {
-    // Parsing failed - likely JSON is too incomplete
-    return null;
+    // Includes an incomplete or malformed wrapper around a tentative null.
+    return NO_PARTIAL;
   }
   /* v8 ignore stop */
 }
