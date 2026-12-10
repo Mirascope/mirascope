@@ -268,6 +268,30 @@ def test_field_annotation_overrides_docstring() -> None:
     assert schema.parameters.properties["param"]["description"] == "Field description"
 
 
+def test_field_without_description_keeps_docstring_description() -> None:
+    """Test that a Field without a description falls back to the docstring."""
+
+    @llm.tool
+    def book_table(
+        party_size: Annotated[int, Field(ge=1, le=8)],
+        name: Annotated[str, Field(title="Guest Name")] = "guest",
+    ) -> str:
+        """Book a restaurant table.
+
+        Args:
+            party_size: How many people to seat.
+            name: The name the booking is under.
+        """
+        return f"{name}: {party_size}"
+
+    properties = book_table.parameters.properties
+    assert properties["party_size"]["description"] == "How many people to seat."
+    assert properties["party_size"]["minimum"] == 1
+    assert properties["party_size"]["maximum"] == 8
+    assert properties["name"]["description"] == "The name the booking is under."
+    assert properties["name"]["title"] == "Guest Name"
+
+
 def test_annotated_field_constraints_are_preserved() -> None:
     """Test that Annotated Field constraints and metadata reach the tool schema."""
 
