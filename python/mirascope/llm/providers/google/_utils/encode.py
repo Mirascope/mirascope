@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import copy
 import json
 from collections.abc import Sequence
 from functools import lru_cache
@@ -470,10 +471,14 @@ def encode_request(
 
         if format.mode == "strict":
             google_config["response_mime_type"] = "application/json"
-            if _has_schema_additional_properties(format.schema):
-                google_config["response_json_schema"] = format.schema
+            # google-genai rewrites a dict schema in place (e.g. `anyOf` with null
+            # becomes `nullable`), so send a copy and keep `format.schema` intact
+            # for later requests that reuse this format.
+            schema = copy.deepcopy(format.schema)
+            if _has_schema_additional_properties(schema):
+                google_config["response_json_schema"] = schema
             else:
-                google_config["response_schema"] = format.schema
+                google_config["response_schema"] = schema
         elif format.mode == "tool":
             format_tool_schema = format.create_tool_schema()
             format_tool = _convert_tool_to_function_declaration(format_tool_schema)

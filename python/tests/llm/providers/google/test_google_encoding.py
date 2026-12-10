@@ -1,6 +1,7 @@
 """Tests for Google document encoding."""
 
 import base64
+import copy
 import json
 from typing import Annotated, Any, Literal
 
@@ -184,6 +185,52 @@ def test_google_keeps_description_of_nested_format_field() -> None:
     assert address.description == "The delivery destination."
     assert address.properties is not None
     assert "street" in address.properties
+
+
+def test_google_strict_format_schema_survives_sending() -> None:
+    """Sending a strict format leaves `format.schema` intact for later requests."""
+
+    class Author(BaseModel):
+        name: str
+
+    class Book(BaseModel):
+        title: str
+        subtitle: str | None
+        author: Author
+
+    format = llm.format(Book, mode="strict")
+    assert format is not None
+    schema_before = copy.deepcopy(format.schema)
+    _, _, kwargs = encode_request(
+        model_id="google/gemini-2.5-flash",
+        messages=[llm.messages.user("Recommend a book")],
+        tools=Toolkit(None),
+        format=format,
+        params={},
+    )
+    sent: list[dict[str, Any]] = []
+
+    class RequestCaptured(Exception):
+        pass
+
+    def capture_request(request: httpx.Request) -> httpx.Response:
+        sent.append(json.loads(request.content)["generationConfig"]["responseSchema"])
+        raise RequestCaptured
+
+    with (
+        httpx.Client(transport=httpx.MockTransport(capture_request)) as http_client,
+        genai.Client(
+            vertexai=False,
+            api_key="test-key",
+            http_options=genai_types.HttpOptions(httpx_client=http_client),
+        ) as client,
+        pytest.raises(RequestCaptured),
+    ):
+        client.models.generate_content(**kwargs)
+
+    # The SDK did rewrite the schema it sent, just not the caller's copy.
+    assert sent[0]["properties"]["subtitle"]["nullable"] is True
+    assert format.schema == schema_before
 
 
 class TreeNode(BaseModel):
