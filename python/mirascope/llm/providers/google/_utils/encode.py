@@ -317,6 +317,20 @@ def _encode_messages(
     return [_encode_message(message, model_id, encode_thoughts) for message in messages]
 
 
+def _has_schema_additional_properties(schema: object) -> bool:
+    """Whether a JSON Schema has an `additionalProperties` schema, e.g. from a `dict` field."""
+    if isinstance(schema, dict):
+        schema = cast(dict[str, object], schema)
+        if isinstance(schema.get("additionalProperties"), dict):
+            return True
+        return any(_has_schema_additional_properties(v) for v in schema.values())
+    if isinstance(schema, list):
+        return any(
+            _has_schema_additional_properties(v) for v in cast(list[object], schema)
+        )
+    return False
+
+
 def _filter_schema(schema: dict[str, Any]) -> genai_types.SchemaDict:
     """Copy a JSON Schema node, keeping only fields the Google SDK accepts."""
     allowed = {
@@ -328,9 +342,8 @@ def _filter_schema(schema: dict[str, Any]) -> genai_types.SchemaDict:
             result[key] = {
                 name: _filter_schema(value) for name, value in result[key].items()
             }
-    for key in ("items", "additionalProperties"):
-        if key in result and isinstance(result[key], dict):
-            result[key] = _filter_schema(result[key])
+    if isinstance(result.get("items"), dict):
+        result["items"] = _filter_schema(result["items"])
     if "anyOf" in result:
         result["anyOf"] = [_filter_schema(value) for value in result["anyOf"]]
     return cast(genai_types.SchemaDict, result)
@@ -350,17 +363,21 @@ def _convert_tool_to_function_declaration(
 
     defs = schema_dict.get("$defs")
     properties = schema_dict.get("properties", {})
-    if defs:
+    # Google's `Schema` has no `additionalProperties` in the Gemini API, and a
+    # self-referential model can't be inlined. Both work as plain JSON Schema,
+    # which Google accepts as `parameters_json_schema`.
+    use_json_schema = _has_schema_additional_properties(schema_dict)
+    if defs and not use_json_schema:
         try:
             properties = _resolve_refs(properties, defs)
         except _RecursiveRefError:
-            # A self-referential model can't be inlined, so send the JSON Schema
-            # with its `$defs`, which Google accepts as `parameters_json_schema`.
-            return genai_types.FunctionDeclarationDict(
-                name=tool.name,
-                description=tool.description,
-                parameters_json_schema=schema_dict,
-            )
+            use_json_schema = True
+    if use_json_schema:
+        return genai_types.FunctionDeclarationDict(
+            name=tool.name,
+            description=tool.description,
+            parameters_json_schema=schema_dict,
+        )
     properties = {name: _filter_schema(value) for name, value in properties.items()}
 
     return genai_types.FunctionDeclarationDict(
@@ -453,7 +470,10 @@ def encode_request(
 
         if format.mode == "strict":
             google_config["response_mime_type"] = "application/json"
-            google_config["response_schema"] = format.schema
+            if _has_schema_additional_properties(format.schema):
+                google_config["response_json_schema"] = format.schema
+            else:
+                google_config["response_schema"] = format.schema
         elif format.mode == "tool":
             format_tool_schema = format.create_tool_schema()
             format_tool = _convert_tool_to_function_declaration(format_tool_schema)

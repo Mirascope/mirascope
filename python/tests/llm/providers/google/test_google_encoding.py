@@ -86,7 +86,6 @@ def test_constrained_tool_schema_is_google_compatible() -> None:
         {"examples": [2], "multipleOf": 2, "exclusiveMinimum": 0, "const": 2},
         {"items": {"type": "integer", "multipleOf": 2}},
         {"anyOf": [{"type": "integer", "examples": [2]}]},
-        {"additionalProperties": {"type": "integer", "multipleOf": 2}},
         {"properties": {"examples": {"type": "integer", "examples": [2]}}},
     ],
 )
@@ -243,6 +242,65 @@ def test_google_sends_self_referential_tool_parameter_as_json_schema() -> None:
             "type": "object",
         }
     )
+
+
+def test_google_sends_dict_tool_parameter_as_json_schema() -> None:
+    """Google's `Schema` rejects `additionalProperties`, so a `dict` goes as JSON Schema."""
+
+    @llm.tool
+    def save_scores(scores: dict[str, int]) -> str:
+        """Save test scores by subject."""
+        return ""
+
+    _, _, kwargs = encode_request(
+        model_id="google/gemini-2.5-flash",
+        messages=[llm.messages.user("Use the tool")],
+        tools=Toolkit([save_scores]),
+        format=None,
+        params={},
+    )
+    config = genai_types.GenerateContentConfig.model_validate(kwargs.get("config", {}))
+    assert config.tools is not None
+    assert isinstance(config.tools[0], genai_types.Tool)
+    declarations = config.tools[0].function_declarations
+    assert declarations is not None
+    declaration = declarations[0]
+    assert declaration.parameters is None
+    assert declaration.parameters_json_schema == snapshot(
+        {
+            "additionalProperties": False,
+            "properties": {
+                "scores": {
+                    "additionalProperties": {"type": "integer"},
+                    "title": "Scores",
+                    "type": "object",
+                }
+            },
+            "required": ["scores"],
+            "type": "object",
+        }
+    )
+
+
+def test_google_sends_strict_format_with_dict_as_json_schema() -> None:
+    """A strict format with a `dict` field uses `response_json_schema`."""
+
+    class Report(BaseModel):
+        title: str
+        scores: dict[str, int]
+
+    format = llm.format(Report, mode="strict")
+    assert format is not None
+    _, _, kwargs = encode_request(
+        model_id="google/gemini-2.5-flash",
+        messages=[llm.messages.user("Make a report")],
+        tools=Toolkit(None),
+        format=format,
+        params={},
+    )
+    config = kwargs.get("config", {})
+    assert "response_schema" not in config
+    assert config.get("response_json_schema") == format.schema
 
 
 def test_encode_base64_document() -> None:
