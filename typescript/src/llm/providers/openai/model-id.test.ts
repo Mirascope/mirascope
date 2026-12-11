@@ -49,6 +49,15 @@ describe("modelName", () => {
     expect(modelName(modelId, "responses")).toBe("gpt-4o:responses");
   });
 
+  it("removes a custom scope and keeps slashes in the model name", () => {
+    const modelId: OpenAIModelId = "vllm/meta-llama/Llama-3.2-1B-Instruct";
+
+    expect(modelName(modelId, null)).toBe("meta-llama/Llama-3.2-1B-Instruct");
+    expect(modelName(modelId, "completions")).toBe(
+      "meta-llama/Llama-3.2-1B-Instruct:completions",
+    );
+  });
+
   it("handles model without prefix and null apiMode", () => {
     const modelId: OpenAIModelId = "gpt-4o";
 
