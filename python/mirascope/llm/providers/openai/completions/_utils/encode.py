@@ -58,11 +58,12 @@ def _encode_document(
 ) -> openai_types.ChatCompletionContentPartParam:
     """Encode a Document content part to OpenAI Completions API format.
 
+    Chat Completions only accepts PDF file inputs, so text documents are sent
+    as text content parts.
+
     Raises:
         FeatureNotSupportedError: If the document uses a URL source.
     """
-    import base64 as _base64
-
     from openai.types.chat.chat_completion_content_part_param import File, FileFile
 
     source = doc.source
@@ -75,13 +76,8 @@ def _encode_document(
             ),
         )
     elif source.type == "text_document_source":
-        encoded = _base64.b64encode(source.data.encode("utf-8")).decode("utf-8")
-        return File(
-            type="file",
-            file=FileFile(
-                file_data=f"data:{source.media_type};base64,{encoded}",
-                filename="document.txt",
-            ),
+        return openai_types.ChatCompletionContentPartTextParam(
+            type="text", text=source.data
         )
     else:  # url_document_source
         raise FeatureNotSupportedError(
