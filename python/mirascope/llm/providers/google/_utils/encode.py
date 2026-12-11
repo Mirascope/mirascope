@@ -332,6 +332,19 @@ def _has_schema_additional_properties(schema: object) -> bool:
     return False
 
 
+def _is_recursive_schema(schema: dict[str, Any]) -> bool:
+    """Whether a JSON Schema has a `$defs` entry that refers to itself."""
+    defs = schema.get("$defs")
+    if not isinstance(defs, dict):
+        return False
+    body = {k: v for k, v in schema.items() if k != "$defs"}
+    try:
+        _resolve_refs(body, cast(dict[str, Any], defs))
+    except _RecursiveRefError:
+        return True
+    return False
+
+
 def _filter_schema(schema: dict[str, Any]) -> genai_types.SchemaDict:
     """Copy a JSON Schema node, keeping only fields the Google SDK accepts."""
     allowed = {
@@ -475,7 +488,9 @@ def encode_request(
             # becomes `nullable`), so send a copy and keep `format.schema` intact
             # for later requests that reuse this format.
             schema = copy.deepcopy(format.schema)
-            if _has_schema_additional_properties(schema):
+            if _has_schema_additional_properties(schema) or _is_recursive_schema(
+                schema
+            ):
                 google_config["response_json_schema"] = schema
             else:
                 google_config["response_schema"] = schema
