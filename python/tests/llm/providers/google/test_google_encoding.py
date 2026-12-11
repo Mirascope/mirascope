@@ -350,6 +350,73 @@ def test_google_sends_strict_format_with_dict_as_json_schema() -> None:
     assert config.get("response_json_schema") == format.schema
 
 
+class _Category(BaseModel):
+    name: str
+    subcategories: list["_Category"] = []
+
+
+def test_google_sends_strict_self_referential_format_as_json_schema() -> None:
+    """A strict format for a self-referential model is sent as JSON Schema."""
+    format = llm.format(_Category, mode="strict")
+    assert format is not None
+    _, _, kwargs = encode_request(
+        model_id="google/gemini-2.5-flash",
+        messages=[llm.messages.user("Make a category tree")],
+        tools=Toolkit(None),
+        format=format,
+        params={},
+    )
+    config = kwargs.get("config", {})
+    assert "response_schema" not in config
+    assert config.get("response_json_schema") == format.schema
+
+    sent: list[dict[str, Any]] = []
+
+    class RequestCaptured(Exception):
+        pass
+
+    def capture_request(request: httpx.Request) -> httpx.Response:
+        sent.append(json.loads(request.content)["generationConfig"])
+        raise RequestCaptured
+
+    with (
+        httpx.Client(transport=httpx.MockTransport(capture_request)) as http_client,
+        genai.Client(
+            vertexai=False,
+            api_key="test-key",
+            http_options=genai_types.HttpOptions(httpx_client=http_client),
+        ) as client,
+        pytest.raises(RequestCaptured),
+    ):
+        client.models.generate_content(**kwargs)
+
+    assert sent[0]["responseJsonSchema"] == format.schema
+
+
+def test_google_strict_non_recursive_defs_use_response_schema() -> None:
+    """A strict format with only non-recursive `$defs` keeps `response_schema`."""
+
+    class Author(BaseModel):
+        name: str
+
+    class Book(BaseModel):
+        title: str
+        author: Author
+
+    format = llm.format(Book, mode="strict")
+    assert format is not None
+    _, _, kwargs = encode_request(
+        model_id="google/gemini-2.5-flash",
+        messages=[llm.messages.user("Recommend a book")],
+        tools=Toolkit(None),
+        format=format,
+        params={},
+    )
+    config = kwargs.get("config", {})
+    assert "response_json_schema" not in config
+    assert config.get("response_schema") == format.schema
+
+
 def test_encode_base64_document() -> None:
     """Test encoding a base64 document source as inline_data for Google."""
     doc = Document(

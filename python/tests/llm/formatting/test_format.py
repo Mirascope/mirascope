@@ -151,6 +151,32 @@ def test_format_nested_models() -> None:
     )
 
 
+class _TreeNode(BaseModel):
+    name: str
+    children: list["_TreeNode"] = []
+
+
+def test_format_tool_schema_for_self_referential_model() -> None:
+    """The format tool of a self-referential model exposes the model's fields."""
+    format = llm.format(_TreeNode, mode="tool")
+    assert format is not None
+
+    parameters = format.create_tool_schema().parameters
+    assert parameters.properties == snapshot(
+        {
+            "name": {"title": "Name", "type": "string"},
+            "children": {
+                "default": [],
+                "items": {"$ref": "#/$defs/_TreeNode"},
+                "title": "Children",
+                "type": "array",
+            },
+        }
+    )
+    assert parameters.required == ["name", "children"]
+    assert parameters.defs == format.schema["$defs"]
+
+
 def test_format_primitive_str() -> None:
     """Test `format` function with str primitive."""
     format = llm.format(str, mode="json")

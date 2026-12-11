@@ -105,6 +105,22 @@ class Format(Generic[FormattableT]):
         schema_dict: dict[str, Any] = self.schema.copy()
         schema_dict["type"] = "object"
 
+        # A self-referential model's schema is a `$ref` into its own `$defs`, with
+        # no top-level properties, so read the fields from the referenced definition.
+        root_ref = schema_dict.get("$ref")
+        defs = schema_dict.get("$defs")
+        if (
+            "properties" not in schema_dict
+            and isinstance(root_ref, str)
+            and root_ref.startswith("#/$defs/")
+            and isinstance(defs, dict)
+            and isinstance(
+                root_def := cast(dict[str, Any], defs).get(root_ref.split("/")[-1]),
+                dict,
+            )
+        ):
+            schema_dict["properties"] = cast(dict[str, Any], root_def).get("properties")
+
         properties = schema_dict.get("properties")
         if not properties or not isinstance(properties, dict):
             properties = {}  # pragma: no cover
