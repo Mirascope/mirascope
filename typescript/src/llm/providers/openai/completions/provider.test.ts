@@ -136,6 +136,20 @@ describe("OpenAICompletionsProvider", () => {
 
       expect(response.text()).toBe("Hello!");
     });
+
+    it("sends the full model name for a scoped model id", async () => {
+      mockCreate.mockResolvedValueOnce(mockResponse);
+
+      await provider.call({
+        modelId: "vllm/meta-llama/Llama-3.2-1B-Instruct",
+        messages: [user("Hi")],
+      });
+
+      expect(mockCreate).toHaveBeenCalledOnce();
+      expect(mockCreate.mock.calls[0]![0]).toMatchObject({
+        model: "meta-llama/Llama-3.2-1B-Instruct",
+      });
+    });
   });
 
   describe("error handling", () => {
