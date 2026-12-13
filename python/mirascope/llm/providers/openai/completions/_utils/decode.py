@@ -142,6 +142,15 @@ class _OpenAIChunkProcessor:
         id starts another one.
         """
         index = getattr(tool_call_delta, "index", None)
+        # Interleaved fragments can return to an earlier call even if the
+        # provider omits or reuses indexes. Its explicit id is unambiguous.
+        if tool_call_delta.id:
+            for slot, (call_id, _) in self.current_tools.items():
+                if call_id == tool_call_delta.id:
+                    if index is not None:
+                        self.index_slots[index] = slot
+                    return slot
+
         latest = max(self.current_tools, default=-1)
         if index is not None:
             mapped = self.index_slots.get(index)
