@@ -45,6 +45,7 @@ import {
   type Stream,
 } from "@/llm/responses/streams";
 import { createUsage } from "@/llm/responses/usage";
+import { NO_PARTIAL, parsePartialForStream } from "@/llm/responses/utils";
 
 /**
  * Arguments for constructing a BaseStreamResponse.
@@ -312,9 +313,13 @@ export class BaseStreamResponse<F = unknown> extends RootResponse<F> {
 
     for await (const chunk of this.chunkStream()) {
       if (chunk.type === "text_chunk") {
-        const partial = this.parse({ partial: true });
-        if (partial !== null) {
-          yield partial as DeepPartial<F>;
+        const partial = parsePartialForStream<DeepPartial<F>>(
+          this.text(""),
+          this.format.validator ?? undefined,
+          this.format.toolSchemaUnwrapKey ?? undefined,
+        );
+        if (partial !== NO_PARTIAL) {
+          yield partial;
         }
       }
     }

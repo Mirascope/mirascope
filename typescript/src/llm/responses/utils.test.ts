@@ -5,7 +5,12 @@
 import { describe, it, expect } from "vitest";
 import { z } from "zod";
 
-import { extractSerializedJson, parsePartial } from "./utils";
+import {
+  extractSerializedJson,
+  NO_PARTIAL,
+  parsePartial,
+  parsePartialForStream,
+} from "./utils";
 
 describe("extractSerializedJson", () => {
   describe("valid JSON extraction", () => {
@@ -244,5 +249,20 @@ describe("parsePartial", () => {
       );
       expect(result).toEqual(["apple", "cinnamon"]);
     });
+  });
+});
+
+describe("parsePartialForStream", () => {
+  it("only emits null for an explicit wrapped null, not a transformed value", () => {
+    const validator = z.unknown().transform(() => null);
+    expect(parsePartialForStream('{"output":42}', validator, "output")).toBe(
+      NO_PARTIAL,
+    );
+    expect(parsePartialForStream('{"output":null}', validator)).toBe(
+      NO_PARTIAL,
+    );
+    expect(
+      parsePartialForStream('{"meta":1,"output":null}', validator, "output"),
+    ).toBeNull();
   });
 });

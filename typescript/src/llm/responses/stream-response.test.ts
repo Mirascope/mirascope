@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 
 import type { ToolCall } from "@/llm/content/tool-call";
 import type { UserMessage } from "@/llm/messages";
@@ -821,6 +822,100 @@ describe("StreamResponse", () => {
   });
 
   describe("structuredStream", () => {
+    function nullableStream(
+      deltas: string[],
+      mode: "json" | "tool" = "json",
+      validator = z.number().nullable(),
+    ) {
+      const format = defineFormat({ mode, validator });
+      const chunks: StreamResponseChunk[] =
+        mode === "json"
+          ? [
+              { type: "text_start_chunk", contentType: "text" },
+              ...deltas.map((delta) => ({
+                type: "text_chunk" as const,
+                contentType: "text" as const,
+                delta,
+              })),
+              { type: "text_end_chunk", contentType: "text" },
+            ]
+          : [
+              {
+                type: "tool_call_start_chunk",
+                contentType: "tool_call",
+                id: "formatted",
+                name: FORMAT_TOOL_NAME,
+              },
+              ...deltas.map((delta) => ({
+                type: "tool_call_chunk" as const,
+                contentType: "tool_call" as const,
+                id: "formatted",
+                delta,
+              })),
+              {
+                type: "tool_call_end_chunk",
+                contentType: "tool_call",
+                id: "formatted",
+              },
+            ];
+      return new StreamResponse({
+        providerId: "anthropic",
+        modelId: "anthropic/claude-haiku-4-5",
+        providerModelName: "claude-haiku-4-5",
+        params: {},
+        inputMessages: [],
+        chunkIterator: arrayToAsyncIterator(chunks),
+        format,
+      });
+    }
+
+    async function partialsFor(stream: StreamResponse): Promise<unknown[]> {
+      const values: unknown[] = [];
+      for await (const partial of stream.structuredStream())
+        values.push(partial);
+      return values;
+    }
+
+    it.each(["json", "tool"] as const)(
+      "yields an explicit null once the %s envelope closes",
+      async (mode) => {
+        const stream = nullableStream(['{"output":', "n", "ull", "}"], mode);
+        expect(await partialsFor(stream)).toEqual([null]);
+        expect(stream.parse()).toBeNull();
+        expect(stream.parse({ partial: true })).toBeNull();
+      },
+    );
+
+    it("supports a fenced complete nullable result", async () => {
+      const stream = nullableStream(['```json\n{"output":null}\n```']);
+      expect(await partialsFor(stream)).toEqual([null]);
+    });
+
+    it.each([
+      '{"output":n',
+      '{"output":null',
+      '{"output":null,}',
+      "{}",
+      '{"metadata":{"output":null}}',
+      '{"output":0,"output":"null"}',
+    ])("does not interpret %s as a complete null result", async (text) => {
+      expect(await partialsFor(nullableStream([text]))).not.toContain(null);
+    });
+
+    it("leaves an ordinary zero result in the stream", async () => {
+      expect(await partialsFor(nullableStream(['{"output":0}']))).toEqual([0]);
+    });
+
+    it("does not emit null when the whole validator rejects it", async () => {
+      const validator = z
+        .number()
+        .nullable()
+        .refine((value) => value !== null);
+      const stream = nullableStream(['{"output":null}'], "json", validator);
+      expect(await partialsFor(stream)).toEqual([]);
+      expect(() => stream.parse()).toThrow();
+    });
+
     it("throws error when format is not set", async () => {
       const chunks: StreamResponseChunk[] = [
         { type: "text_start_chunk", contentType: "text" },
