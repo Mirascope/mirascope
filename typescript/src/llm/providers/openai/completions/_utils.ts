@@ -28,11 +28,14 @@ import type { AssistantMessage, Message } from "@/llm/messages";
 import type { Params } from "@/llm/models";
 import type { CompletionsModelFeatureInfo } from "@/llm/providers/openai/completions/_utils/feature-info";
 import type { OpenAIModelId } from "@/llm/providers/openai/model-id";
+import type { ProviderId } from "@/llm/providers/provider-id";
 import type { Usage } from "@/llm/responses/usage";
 import type { ToolSchema, Tools } from "@/llm/tools";
 
+import { uint8ArrayToBase64 } from "@/llm/content/image";
 import { FeatureNotSupportedError } from "@/llm/exceptions";
 import { ParamHandler } from "@/llm/providers/base";
+import { cacheWriteTokens } from "@/llm/providers/openai/_utils/cache-write";
 import { modelName } from "@/llm/providers/openai/model-id";
 import { FinishReason } from "@/llm/responses/finish-reason";
 import { createUsage } from "@/llm/responses/usage";
@@ -141,7 +144,7 @@ function encodeDocument(doc: Document): ChatCompletionContentPart.File {
       return {
         type: "file",
         file: {
-          file_data: `data:${source.mediaType};base64,${btoa(source.data)}`,
+          file_data: `data:${source.mediaType};base64,${uint8ArrayToBase64(new TextEncoder().encode(source.data))}`,
           filename: "document.txt",
         },
       };
@@ -179,6 +182,7 @@ export function encodeToolSchema(
         type: "object",
         properties: tool.parameters.properties,
         required: tool.parameters.required,
+        ...(tool.parameters.$defs && { $defs: tool.parameters.$defs }),
       },
       strict: tool.strict,
     },
@@ -212,11 +216,12 @@ export function encodeMessages(
   encodeThoughtsAsText: boolean = false,
   modelId?: OpenAIModelId,
   featureInfo?: CompletionsModelFeatureInfo,
+  providerId: ProviderId = "openai",
+  providerModelName?: string,
 ): ChatCompletionMessageParam[] {
   const openaiMessages: ChatCompletionMessageParam[] = [];
-  const expectedProviderModelName = modelId
-    ? modelName(modelId, "completions")
-    : null;
+  const expectedProviderModelName =
+    providerModelName ?? (modelId ? modelName(modelId, "completions") : null);
 
   for (const message of messages) {
     if (message.role === "system") {
@@ -239,7 +244,7 @@ export function encodeMessages(
     } else if (message.role === "assistant") {
       // Check if we can reuse the raw message (from same provider/model)
       if (
-        message.providerId === "openai" &&
+        message.providerId === providerId &&
         expectedProviderModelName &&
         message.providerModelName === expectedProviderModelName &&
         message.rawMessage &&
@@ -421,6 +426,73 @@ function encodeAssistantMessage(
 }
 
 /**
+ * Recursively normalize a JSON schema for OpenAI strict mode:
+ * - sets additionalProperties: false on object schemas when not specified
+ * - lists all property keys in required on object schemas
+ */
+function prepareStrictSchema(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(prepareStrictSchema);
+  }
+  if (typeof value !== "object" || value === null) {
+    return value;
+  }
+  const schema = value as Record<string, unknown>;
+  const result: Record<string, unknown> = {};
+  for (const [key, child] of Object.entries(schema)) {
+    result[key] = prepareStrictSchema(child);
+  }
+  if (schema.type === "object") {
+    if (!("additionalProperties" in result)) {
+      result.additionalProperties = false;
+    }
+    if (
+      typeof result.properties === "object" &&
+      result.properties !== null &&
+      !Array.isArray(result.properties)
+    ) {
+      result.required = Object.keys(
+        result.properties as Record<string, unknown>,
+      );
+    }
+  }
+  return result;
+}
+
+function sanitizeSchemaName(name: string): string {
+  const sanitized = name
+    .replace(/[^A-Za-z0-9_-]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 64);
+  return sanitized || "format";
+}
+
+/**
+ * Create an OpenAI strict json_schema response_format from a Mirascope Format.
+ */
+function createStrictResponseFormat(
+  format: Format,
+): NonNullable<ChatCompletionCreateParamsNonStreaming["response_format"]> {
+  const jsonSchema: {
+    name: string;
+    description?: string;
+    schema: Record<string, unknown>;
+    strict: true;
+  } = {
+    name: sanitizeSchemaName(format.name),
+    schema: prepareStrictSchema(format.schema) as Record<string, unknown>,
+    strict: true,
+  };
+  if (format.description) {
+    jsonSchema.description = format.description;
+  }
+  return {
+    type: "json_schema",
+    json_schema: jsonSchema,
+  };
+}
+
+/**
  * Build the request parameters for the OpenAI Chat Completions API.
  *
  * This function performs strict param checking - any unhandled params will
@@ -441,6 +513,8 @@ export function buildRequestParams(
   params: Params = {},
   featureInfo?: CompletionsModelFeatureInfo,
   apiModelName?: string,
+  providerId: ProviderId = "openai",
+  providerModelName?: string,
 ): ChatCompletionCreateParamsNonStreaming {
   return ParamHandler.with(params, "openai", modelId, (p) => {
     const thinkingConfig = p.get("thinking");
@@ -454,6 +528,8 @@ export function buildRequestParams(
       encodeThoughtsAsText,
       modelId,
       featureInfo,
+      providerId,
+      providerModelName,
     );
 
     const requestParams: ChatCompletionCreateParamsNonStreaming = {
@@ -484,9 +560,18 @@ export function buildRequestParams(
       }
     }
 
-    // Handle format-based tool and instructions
+    // Handle format-based tool, response_format, and instructions
     if (format) {
-      if (format.mode === "tool") {
+      if (format.mode === "strict") {
+        if (featureInfo?.strictSupport === false) {
+          throw new FeatureNotSupportedError(
+            "formatting_mode:strict",
+            "openai:completions",
+            modelId,
+          );
+        }
+        requestParams.response_format = createStrictResponseFormat(format);
+      } else if (format.mode === "tool") {
         const formatToolSchema = format.createToolSchema();
         allEncodedTools.push(encodeToolSchema(formatToolSchema));
 
@@ -501,6 +586,11 @@ export function buildRequestParams(
             function: { name: formatToolSchema.name },
           };
         }
+      } else if (
+        format.mode === "json" &&
+        featureInfo?.jsonObjectSupport === true
+      ) {
+        requestParams.response_format = { type: "json_object" };
       }
 
       // Add formatting instructions as a system message
@@ -594,6 +684,8 @@ function serializeMessage(
 export function decodeResponse(
   response: ChatCompletion,
   modelId: OpenAIModelId,
+  providerId: ProviderId = "openai",
+  providerModelName?: string,
 ): {
   assistantMessage: AssistantMessage;
   finishReason: FinishReason | null;
@@ -616,9 +708,9 @@ export function decodeResponse(
     role: "assistant",
     content,
     name: null,
-    providerId: "openai",
+    providerId,
     modelId,
-    providerModelName: modelName(modelId, "completions"),
+    providerModelName: providerModelName ?? modelName(modelId, "completions"),
     rawMessage:
       serializedRawMessage as unknown as AssistantMessage["rawMessage"],
   };
@@ -699,6 +791,7 @@ function decodeUsage(usage: NonNullable<ChatCompletion["usage"]>): Usage {
     inputTokens: usage.prompt_tokens,
     outputTokens: usage.completion_tokens,
     cacheReadTokens: usage.prompt_tokens_details?.cached_tokens ?? 0,
+    cacheWriteTokens: cacheWriteTokens(usage.prompt_tokens_details),
     reasoningTokens: usage.completion_tokens_details?.reasoning_tokens ?? 0,
     raw: usage,
   });

@@ -41,10 +41,11 @@ export function calculateDelay(
   // Cap at maxDelay
   delay = Math.min(delay, config.maxDelay);
 
-  // Apply jitter if configured
+  // Bound the sample itself so delays can still vary near the cap.
   if (config.jitter > 0) {
     const jitterRange = delay * config.jitter;
-    delay = delay + (Math.random() * 2 - 1) * jitterRange;
+    const upperJitter = Math.min(jitterRange, config.maxDelay - delay);
+    delay += -jitterRange + Math.random() * (upperJitter + jitterRange);
     // Ensure delay doesn't go negative
     delay = Math.max(0, delay);
   }

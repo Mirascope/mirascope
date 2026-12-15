@@ -31,6 +31,7 @@ export interface MCPInputSchema {
 export interface MCPCallToolResult {
   readonly content: readonly MCPContentBlock[];
   readonly isError?: boolean;
+  readonly structuredContent?: Record<string, unknown>;
 }
 
 /**
@@ -41,6 +42,7 @@ export interface MCPContentBlock {
   readonly text?: string;
   readonly data?: string;
   readonly mimeType?: string;
+  readonly resource?: unknown;
   readonly annotations?: unknown;
   readonly meta?: unknown;
 }

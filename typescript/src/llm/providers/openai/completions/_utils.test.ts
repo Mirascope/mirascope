@@ -8,6 +8,7 @@
 import type { ChatCompletion } from "openai/resources/chat/completions";
 
 import { describe, it, expect, vi } from "vitest";
+import { z } from "zod";
 
 import type { Thought } from "@/llm/content";
 import type { AudioMimeType } from "@/llm/content";
@@ -15,11 +16,13 @@ import type { AssistantMessage } from "@/llm/messages";
 
 import { Audio, Document } from "@/llm/content";
 import { FeatureNotSupportedError } from "@/llm/exceptions";
+import { defineFormat } from "@/llm/formatting";
 import { assistant, user } from "@/llm/messages";
 import {
   encodeMessages,
   decodeResponse,
   buildRequestParams,
+  encodeToolSchema,
 } from "@/llm/providers/openai/completions/_utils";
 import { featureInfoForOpenAIModel } from "@/llm/providers/openai/completions/_utils/feature-info";
 import { FinishReason } from "@/llm/responses/finish-reason";
@@ -293,6 +296,21 @@ describe("decodeResponse", () => {
       total_tokens: 7,
     },
     ...overrides,
+  });
+
+  it("reports cache-write tokens when the SDK provides them", () => {
+    const details = { cached_tokens: 20, cache_write_tokens: 30 };
+    const response = createMockResponse({
+      usage: {
+        prompt_tokens: 100,
+        completion_tokens: 5,
+        total_tokens: 105,
+        prompt_tokens_details: details,
+      },
+    });
+    expect(
+      decodeResponse(response, "openai/gpt-4o").usage?.cacheWriteTokens,
+    ).toBe(30);
   });
 
   it("decodes refusal message as text content", () => {
@@ -657,6 +675,56 @@ describe("document encoding", () => {
     });
   });
 
+  it("encodes Latin-1 text document source as UTF-8 base64 file", () => {
+    const text = "Café résumé";
+    const doc: Document = {
+      type: "document",
+      source: {
+        type: "text_document_source",
+        data: text,
+        mediaType: "text/plain",
+      },
+    };
+    const messages = [user(["Read this", doc])];
+
+    const params = buildRequestParams("openai/gpt-4o:completions", messages);
+
+    const content = (params.messages[0] as { content: unknown[] }).content;
+    expect(content).toHaveLength(2);
+    expect(content[1]).toEqual({
+      type: "file",
+      file: {
+        file_data: `data:text/plain;base64,${Buffer.from(text, "utf-8").toString("base64")}`,
+        filename: "document.txt",
+      },
+    });
+  });
+
+  it("encodes non-Latin1 Unicode text document source as UTF-8 base64 file", () => {
+    const text = "Hello 日本語 🚀";
+    const doc: Document = {
+      type: "document",
+      source: {
+        type: "text_document_source",
+        data: text,
+        mediaType: "text/plain",
+      },
+    };
+    const messages = [user(["Read this", doc])];
+
+    const params = buildRequestParams("openai/gpt-4o:completions", messages);
+
+    const content = (params.messages[0] as { content: unknown[] }).content;
+    expect(content).toHaveLength(2);
+    expect(content[1]).toEqual({
+      type: "file",
+      file: {
+        file_data: `data:text/plain;base64,${Buffer.from(text, "utf-8").toString("base64")}`,
+        filename: "document.txt",
+      },
+    });
+  });
+
   it("throws FeatureNotSupportedError for URL document source", () => {
     const doc = Document.fromUrl("https://example.com/doc.pdf");
     const messages = [user(["Read this", doc])];
@@ -664,5 +732,233 @@ describe("document encoding", () => {
     expect(() =>
       buildRequestParams("openai/gpt-4o:completions", messages),
     ).toThrow(FeatureNotSupportedError);
+  });
+});
+
+describe("encodeToolSchema definitions", () => {
+  const properties = { node: { $ref: "#/$defs/Node" } };
+  const $defs = {
+    Node: { type: "object", properties: { child: { $ref: "#/$defs/Node" } } },
+  };
+  const tool = {
+    name: "walk",
+    description: "Walk a tree.",
+    parameters: {
+      type: "object" as const,
+      properties,
+      required: ["node"],
+      additionalProperties: false as const,
+      $defs,
+    },
+  };
+
+  it("keeps the $defs referenced by nested parameters", () => {
+    expect(encodeToolSchema(tool)).toHaveProperty("function.parameters", {
+      type: "object",
+      properties,
+      required: ["node"],
+      $defs,
+    });
+  });
+});
+
+describe("buildRequestParams format response_format", () => {
+  it.each([
+    ["Page[Book]", "Page_Book"],
+    ["[] | !", "format"],
+  ])("sends a valid strict schema name for %j", (name, expected) => {
+    const format = {
+      ...defineFormat({
+        mode: "strict",
+        __schema: {
+          type: "object",
+          properties: { title: { type: "string" } },
+          required: ["title"],
+          additionalProperties: false,
+        },
+      }),
+      name,
+    };
+    const params = buildRequestParams(
+      "openai/gpt-4o:completions",
+      [user("Give me a book")],
+      undefined,
+      format,
+    );
+
+    expect(params.response_format).toHaveProperty("json_schema.name", expected);
+  });
+
+  it("sets json_schema response_format for strict mode when strictSupport is true or undefined", () => {
+    const schema = {
+      type: "object" as const,
+      additionalProperties: false as const,
+      properties: {
+        title: { type: "string" },
+        nested: {
+          type: "object",
+          properties: {
+            count: { type: "number" },
+          },
+        },
+        tags: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              label: { type: "string" },
+            },
+          },
+        },
+      },
+      required: ["title"],
+    };
+    const baseFormat = defineFormat({
+      mode: "strict",
+      __schema: schema,
+    });
+    const format = {
+      ...baseFormat,
+      name: "Book",
+      description: "A book summary",
+    };
+    const messages = [user("Give me a book")];
+
+    const params = buildRequestParams(
+      "ollama/qwen3:8b",
+      messages,
+      undefined,
+      format,
+      undefined,
+      {},
+    );
+
+    expect(params.response_format).toEqual({
+      type: "json_schema",
+      json_schema: {
+        name: "Book",
+        description: "A book summary",
+        strict: true,
+        schema: {
+          type: "object",
+          additionalProperties: false,
+          properties: {
+            title: { type: "string" },
+            nested: {
+              type: "object",
+              additionalProperties: false,
+              properties: {
+                count: { type: "number" },
+              },
+              required: ["count"],
+            },
+            tags: {
+              type: "array",
+              items: {
+                type: "object",
+                additionalProperties: false,
+                properties: {
+                  label: { type: "string" },
+                },
+                required: ["label"],
+              },
+            },
+          },
+          required: ["title", "nested", "tags"],
+        },
+      },
+    });
+    // Does not mutate original schema
+    expect(format.schema.required).toEqual(["title"]);
+  });
+
+  it("omits description in strict response_format when format has no description", () => {
+    const format = defineFormat({
+      mode: "strict",
+      validator: z.object({
+        id: z.string(),
+      }),
+    });
+    const params = buildRequestParams(
+      "openai/gpt-4o:completions",
+      [user("Hi")],
+      undefined,
+      format,
+      undefined,
+      featureInfoForOpenAIModel("gpt-4o"),
+    );
+
+    expect(params.response_format).toMatchObject({
+      type: "json_schema",
+      json_schema: {
+        name: format.name,
+        strict: true,
+        schema: {
+          type: "object",
+          additionalProperties: false,
+          required: ["id"],
+        },
+      },
+    });
+    expect(params.response_format?.type).toBe("json_schema");
+    if (params.response_format?.type === "json_schema") {
+      expect(params.response_format.json_schema).not.toHaveProperty(
+        "description",
+      );
+    }
+  });
+
+  it("throws FeatureNotSupportedError for strict mode when strictSupport is false", () => {
+    const format = defineFormat({
+      mode: "strict",
+      validator: z.object({ title: z.string() }),
+    });
+
+    expect(() =>
+      buildRequestParams(
+        "openai/gpt-3.5-turbo:completions",
+        [user("Hi")],
+        undefined,
+        format,
+        undefined,
+        { strictSupport: false },
+      ),
+    ).toThrow(FeatureNotSupportedError);
+  });
+
+  it("sets json_object response_format for json mode when jsonObjectSupport is true", () => {
+    const format = defineFormat({
+      mode: "json",
+      validator: z.object({ title: z.string() }),
+    });
+
+    const params = buildRequestParams(
+      "openai/gpt-4o:completions",
+      [user("Hi")],
+      undefined,
+      format,
+      undefined,
+      { jsonObjectSupport: true },
+    );
+
+    expect(params.response_format).toEqual({ type: "json_object" });
+  });
+
+  it("does not set response_format for json mode when jsonObjectSupport is not true", () => {
+    const format = defineFormat({
+      mode: "json",
+      validator: z.object({ title: z.string() }),
+    });
+
+    const params = buildRequestParams(
+      "ollama/qwen3:8b",
+      [user("Hi")],
+      undefined,
+      format,
+      undefined,
+      {},
+    );
+
+    expect(params.response_format).toBeUndefined();
   });
 });

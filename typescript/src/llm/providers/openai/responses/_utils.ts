@@ -32,9 +32,12 @@ import type { OpenAIModelId } from "@/llm/providers/openai/model-id";
 import type { Usage } from "@/llm/responses/usage";
 import type { ToolSchema, Tools } from "@/llm/tools";
 
-import { FeatureNotSupportedError } from "@/llm/exceptions";
+import { uint8ArrayToBase64 } from "@/llm/content/image";
+import { APIError, FeatureNotSupportedError } from "@/llm/exceptions";
 import { ParamHandler } from "@/llm/providers/base";
+import { cacheWriteTokens } from "@/llm/providers/openai/_utils/cache-write";
 import { modelName } from "@/llm/providers/openai/model-id";
+import { NON_REASONING_MODELS } from "@/llm/providers/openai/model-info";
 import { FinishReason } from "@/llm/responses/finish-reason";
 import { createUsage } from "@/llm/responses/usage";
 import { ProviderTool, isProviderTool, isWebSearchTool } from "@/llm/tools";
@@ -112,7 +115,7 @@ function encodeDocument(doc: Document): ResponseInputFile {
     case "text_document_source":
       return {
         type: "input_file",
-        file_data: `data:${source.mediaType};base64,${btoa(source.data)}`,
+        file_data: `data:${source.mediaType};base64,${uint8ArrayToBase64(new TextEncoder().encode(source.data))}`,
         filename: "document.txt",
       };
     case "url_document_source":
@@ -140,6 +143,7 @@ export function encodeToolSchema(tool: ToolSchema): FunctionTool {
       type: "object",
       properties: tool.parameters.properties as Record<string, unknown>,
       required: tool.parameters.required as string[] | undefined,
+      ...(tool.parameters.$defs && { $defs: tool.parameters.$defs }),
     },
     strict: tool.strict ?? null,
   };
@@ -470,14 +474,33 @@ export function buildRequestParams(
       requestParams.max_output_tokens = maxTokens;
     }
 
+    // Reasoning models reject temperature/top_p on the Responses API
+    const isReasoningModel = !NON_REASONING_MODELS.has(
+      modelName(modelId, null),
+    );
+
     const temperature = p.get("temperature");
     if (temperature !== undefined) {
-      requestParams.temperature = temperature;
+      if (isReasoningModel) {
+        p.warnUnsupported(
+          "temperature",
+          "Reasoning models do not support the temperature parameter",
+        );
+      } else {
+        requestParams.temperature = temperature;
+      }
     }
 
     const topP = p.get("topP");
     if (topP !== undefined) {
-      requestParams.top_p = topP;
+      if (isReasoningModel) {
+        p.warnUnsupported(
+          "topP",
+          "Reasoning models do not support the top_p parameter",
+        );
+      } else {
+        requestParams.top_p = topP;
+      }
     }
 
     // OpenAI Responses API doesn't support these params
@@ -519,6 +542,13 @@ export function decodeResponse(
   finishReason: FinishReason | null;
   usage: Usage | null;
 } {
+  if (response.status === "failed") {
+    throw new APIError(
+      `OpenAI response failed: ${response.error?.code ?? "unknown_error"}: ${response.error?.message ?? "no error message"}`,
+      { provider: "openai" },
+    );
+  }
+
   const content = decodeContent(response.output, includeThoughts);
   const finishReason = decodeFinishReason(response);
 
@@ -653,6 +683,7 @@ function decodeUsage(usage: NonNullable<OpenAIResponse["usage"]>): Usage {
     inputTokens: usage.input_tokens,
     outputTokens: usage.output_tokens,
     cacheReadTokens: usage.input_tokens_details?.cached_tokens ?? 0,
+    cacheWriteTokens: cacheWriteTokens(usage.input_tokens_details),
     reasoningTokens: usage.output_tokens_details?.reasoning_tokens ?? 0,
     raw: usage,
   });

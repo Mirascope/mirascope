@@ -283,7 +283,8 @@ class ToolCallStream(BaseStream[ToolCall, str]):
         """
         for _ in self:
             pass
-        return ToolCall(id=self.tool_id, name=self.tool_name, args=self.partial_args)
+        args = self.partial_args if self.partial_args.strip() else "{}"
+        return ToolCall(id=self.tool_id, name=self.tool_name, args=args)
 
 
 class AsyncToolCallStream(BaseAsyncStream[ToolCall, str]):
@@ -340,7 +341,8 @@ class AsyncToolCallStream(BaseAsyncStream[ToolCall, str]):
         """
         async for _ in self:
             pass
-        return ToolCall(id=self.tool_id, name=self.tool_name, args=self.partial_args)
+        args = self.partial_args if self.partial_args.strip() else "{}"
+        return ToolCall(id=self.tool_id, name=self.tool_name, args=args)
 
 
 Stream: TypeAlias = TextStream | ToolCallStream | ThoughtStream

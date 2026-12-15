@@ -157,7 +157,7 @@ export class ToolCallStream {
       type: "tool_call",
       id: this.toolId,
       name: this.toolName,
-      args: this.partialArgs,
+      args: this.partialArgs.trim() ? this.partialArgs : "{}",
     };
   }
 }

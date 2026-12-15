@@ -12,12 +12,8 @@ from ..exceptions import ToolError, ToolExecutionError
 from ..types import AnyP, JsonableCovariantT
 from .protocols import (
     AsyncContextToolFn,
-    AsyncJsonKwargsCallable,
-    AsyncKwargsCallable,
     AsyncToolFn,
-    ContextKwargsCallable,
     ContextToolFn,
-    KwargsCallable,
     ToolFn,
 )
 from .tool_schema import ToolSchema
@@ -69,11 +65,11 @@ class Tool(
 
     def execute(self, tool_call: ToolCall) -> ToolOutput[JsonableCovariantT]:
         """Execute the tool using an LLM-provided `ToolCall`."""
-        kwargs_callable = cast(KwargsCallable[JsonableCovariantT], self.fn)
+        execute = cast(ToolFn[..., JsonableCovariantT], self.fn)
         error: ToolError | None = None
         try:
-            kwargs_from_json = self._parse_args(tool_call)
-            result = kwargs_callable(**kwargs_from_json)
+            args, kwargs = self._parse_args(tool_call)
+            result = execute(*args, **kwargs)
         except Exception as e:
             result = str(e)
             error = ToolExecutionError(e)
@@ -123,11 +119,11 @@ class AsyncTool(
 
     async def execute(self, tool_call: ToolCall) -> ToolOutput[JsonableCovariantT]:
         """Execute the async tool using an LLM-provided `ToolCall`."""
-        kwargs_callable = cast(AsyncKwargsCallable[JsonableCovariantT], self.fn)
+        execute = cast(AsyncToolFn[..., JsonableCovariantT], self.fn)
         error: ToolError | None = None
         try:
-            kwargs_from_json = self._parse_args(tool_call)
-            result = await kwargs_callable(**kwargs_from_json)
+            args, kwargs = self._parse_args(tool_call)
+            result = await execute(*args, **kwargs)
         except Exception as e:
             result = str(e)
             error = ToolExecutionError(e)
@@ -185,13 +181,11 @@ class ContextTool(
         self, ctx: Context[DepsT], tool_call: ToolCall
     ) -> ToolOutput[JsonableCovariantT]:
         """Execute the context tool using an LLM-provided `ToolCall`."""
-        kwargs_callable = cast(
-            ContextKwargsCallable[DepsT, JsonableCovariantT], self.fn
-        )
+        execute = cast(ContextToolFn[DepsT, ..., JsonableCovariantT], self.fn)
         error: ToolError | None = None
         try:
-            kwargs_from_json = self._parse_args(tool_call)
-            result = kwargs_callable(ctx, **kwargs_from_json)
+            args, kwargs = self._parse_args(tool_call)
+            result = execute(ctx, *args, **kwargs)
         except Exception as e:
             result = str(e)
             error = ToolExecutionError(e)
@@ -249,13 +243,11 @@ class AsyncContextTool(
         self, ctx: Context[DepsT], tool_call: ToolCall
     ) -> ToolOutput[JsonableCovariantT]:
         """Execute the async context tool using an LLM-provided `ToolCall`."""
-        kwargs_callable = cast(
-            AsyncJsonKwargsCallable[DepsT, JsonableCovariantT], self.fn
-        )
+        execute = cast(AsyncContextToolFn[DepsT, ..., JsonableCovariantT], self.fn)
         error: ToolError | None = None
         try:
-            kwargs_from_json = self._parse_args(tool_call)
-            result = await kwargs_callable(ctx, **kwargs_from_json)
+            args, kwargs = self._parse_args(tool_call)
+            result = await execute(ctx, *args, **kwargs)
         except Exception as e:
             result = str(e)
             error = ToolExecutionError(e)

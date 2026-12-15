@@ -80,23 +80,12 @@ cache_tokens_details=None cached_content_token_count=None candidates_token_count
                             "required": ["first_name", "last_name"],
                             "title": "Author",
                             "type": "object",
-                            "propertyOrdering": ["first_name", "last_name"],
                         }
                     },
                     "description": "A book with a rating. The title should be in all caps!",
                     "properties": {
                         "title": {"title": "Title", "type": "string"},
-                        "author": {
-                            "description": "The author of a book.",
-                            "properties": {
-                                "first_name": {"title": "First Name", "type": "string"},
-                                "last_name": {"title": "Last Name", "type": "string"},
-                            },
-                            "required": ["first_name", "last_name"],
-                            "title": "Author",
-                            "type": "object",
-                            "propertyOrdering": ["first_name", "last_name"],
-                        },
+                        "author": {"$ref": "#/$defs/Author"},
                         "rating": {
                             "description": "For testing purposes, the rating should be 7",
                             "title": "Rating",
@@ -206,23 +195,12 @@ cache_tokens_details=None cached_content_token_count=None candidates_token_count
                             "required": ["first_name", "last_name"],
                             "title": "Author",
                             "type": "object",
-                            "propertyOrdering": ["first_name", "last_name"],
                         }
                     },
                     "description": "A book with a rating. The title should be in all caps!",
                     "properties": {
                         "title": {"title": "Title", "type": "string"},
-                        "author": {
-                            "description": "The author of a book.",
-                            "properties": {
-                                "first_name": {"title": "First Name", "type": "string"},
-                                "last_name": {"title": "Last Name", "type": "string"},
-                            },
-                            "required": ["first_name", "last_name"],
-                            "title": "Author",
-                            "type": "object",
-                            "propertyOrdering": ["first_name", "last_name"],
-                        },
+                        "author": {"$ref": "#/$defs/Author"},
                         "rating": {
                             "description": "For testing purposes, the rating should be 7",
                             "title": "Rating",
@@ -298,23 +276,12 @@ stream_snapshot = snapshot(
                             "required": ["first_name", "last_name"],
                             "title": "Author",
                             "type": "object",
-                            "propertyOrdering": ["first_name", "last_name"],
                         }
                     },
                     "description": "A book with a rating. The title should be in all caps!",
                     "properties": {
                         "title": {"title": "Title", "type": "string"},
-                        "author": {
-                            "description": "The author of a book.",
-                            "properties": {
-                                "first_name": {"title": "First Name", "type": "string"},
-                                "last_name": {"title": "Last Name", "type": "string"},
-                            },
-                            "required": ["first_name", "last_name"],
-                            "title": "Author",
-                            "type": "object",
-                            "propertyOrdering": ["first_name", "last_name"],
-                        },
+                        "author": {"$ref": "#/$defs/Author"},
                         "rating": {
                             "description": "For testing purposes, the rating should be 7",
                             "title": "Rating",
@@ -401,23 +368,12 @@ async_stream_snapshot = snapshot(
                             "required": ["first_name", "last_name"],
                             "title": "Author",
                             "type": "object",
-                            "propertyOrdering": ["first_name", "last_name"],
                         }
                     },
                     "description": "A book with a rating. The title should be in all caps!",
                     "properties": {
                         "title": {"title": "Title", "type": "string"},
-                        "author": {
-                            "description": "The author of a book.",
-                            "properties": {
-                                "first_name": {"title": "First Name", "type": "string"},
-                                "last_name": {"title": "Last Name", "type": "string"},
-                            },
-                            "required": ["first_name", "last_name"],
-                            "title": "Author",
-                            "type": "object",
-                            "propertyOrdering": ["first_name", "last_name"],
-                        },
+                        "author": {"$ref": "#/$defs/Author"},
                         "rating": {
                             "description": "For testing purposes, the rating should be 7",
                             "title": "Rating",

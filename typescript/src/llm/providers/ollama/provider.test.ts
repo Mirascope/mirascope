@@ -2,7 +2,12 @@
  * Tests for OllamaProvider.
  */
 
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import type { ChatCompletion } from "openai/resources/chat/completions";
+
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+
+import { createContext } from "@/llm/context";
+import { user } from "@/llm/messages";
 
 import { OllamaProvider } from "./provider";
 
@@ -83,5 +88,120 @@ describe("OllamaProvider", () => {
     expect((provider as any).modelName("ollama/gemma3:4b")).toBe("gemma3:4b");
     // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access
     expect((provider as any).modelName("gemma3:4b")).toBe("gemma3:4b");
+  });
+
+  it("sets ollama providerId, modelId, and providerModelName on call and preserves rawMessage round-trip", async () => {
+    const provider = new OllamaProvider();
+    const mockCompletion: ChatCompletion = {
+      id: "chatcmpl-ollama-1",
+      object: "chat.completion",
+      created: 1677652288,
+      model: "qwen3:8b",
+      choices: [
+        {
+          index: 0,
+          message: {
+            role: "assistant",
+            content: "Hello from Ollama!",
+            refusal: null,
+            // Extra field to verify rawMessage round-trip reuse
+            ...({ reasoning: "internal thought" } as Record<string, unknown>),
+          },
+          finish_reason: "stop",
+          logprobs: null,
+        },
+      ],
+      usage: {
+        prompt_tokens: 5,
+        completion_tokens: 4,
+        total_tokens: 9,
+      },
+    };
+
+    const createSpy = vi
+      .spyOn(
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-member-access
+        (provider as any).client.chat.completions,
+        "create",
+      )
+      .mockResolvedValue(mockCompletion);
+
+    const response = await provider.call({
+      modelId: "ollama/qwen3:8b",
+      messages: [user("Hi")],
+    });
+
+    const assistantMessage = response.messages.at(-1);
+    expect(assistantMessage?.role).toBe("assistant");
+    if (assistantMessage?.role === "assistant") {
+      expect(assistantMessage.providerId).toBe("ollama");
+      expect(assistantMessage.modelId).toBe("ollama/qwen3:8b");
+      expect(assistantMessage.providerModelName).toBe("qwen3:8b");
+    }
+
+    // Second turn: verify rawMessage is reused on round-trip
+    await provider.call({
+      modelId: "ollama/qwen3:8b",
+      messages: [...response.messages, user("Follow up")],
+    });
+
+    const secondCallArgs = createSpy.mock.calls[1]?.[0] as {
+      messages: Array<Record<string, unknown>>;
+    };
+    expect(secondCallArgs.messages[1]).toEqual(
+      expect.objectContaining({
+        role: "assistant",
+        content: "Hello from Ollama!",
+        reasoning: "internal thought",
+      }),
+    );
+  });
+
+  it("sets ollama providerId, modelId, and providerModelName on contextCall", async () => {
+    const provider = new OllamaProvider();
+    const mockCompletion: ChatCompletion = {
+      id: "chatcmpl-ollama-2",
+      object: "chat.completion",
+      created: 1677652288,
+      model: "qwen3:8b",
+      choices: [
+        {
+          index: 0,
+          message: {
+            role: "assistant",
+            content: "Hello with context!",
+            refusal: null,
+          },
+          finish_reason: "stop",
+          logprobs: null,
+        },
+      ],
+      usage: {
+        prompt_tokens: 5,
+        completion_tokens: 4,
+        total_tokens: 9,
+      },
+    };
+
+    vi.spyOn(
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-member-access
+      (provider as any).client.chat.completions,
+      "create",
+    ).mockResolvedValue(mockCompletion);
+
+    const ctx = createContext({ userId: "test" });
+    const response = await provider.contextCall({
+      ctx,
+      modelId: "ollama/qwen3:8b",
+      messages: [user("Hi")],
+    });
+
+    const assistantMessage = response.messages.at(-1);
+    expect(assistantMessage?.role).toBe("assistant");
+    if (assistantMessage?.role === "assistant") {
+      expect(assistantMessage.providerId).toBe("ollama");
+      expect(assistantMessage.modelId).toBe("ollama/qwen3:8b");
+      expect(assistantMessage.providerModelName).toBe("qwen3:8b");
+    }
   });
 });

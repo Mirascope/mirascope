@@ -8,9 +8,10 @@
 import type { Message as AnthropicMessage } from "@anthropic-ai/sdk/resources/messages";
 
 import Anthropic from "@anthropic-ai/sdk";
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 
 import type { AssistantMessage } from "@/llm/messages";
+import type { Params } from "@/llm/models";
 
 import { Audio, Document, Image } from "@/llm/content";
 import {
@@ -32,6 +33,7 @@ import {
   TOOL_MODE_INSTRUCTIONS,
 } from "@/llm/formatting";
 import { user } from "@/llm/messages";
+import { encodeToolSchema } from "@/llm/providers/anthropic/_utils";
 import { FinishReason } from "@/llm/responses/finish-reason";
 import { defineTool } from "@/llm/tools";
 
@@ -43,6 +45,7 @@ import {
   encodeMessages,
   ANTHROPIC_ERROR_MAP,
 } from "./_utils";
+import { buildBetaRequestParams } from "./beta-encode";
 
 describe("decodeUsage", () => {
   it("includes cached tokens in total input usage", () => {
@@ -99,6 +102,100 @@ describe("computeThinkingBudget", () => {
 });
 
 describe("buildRequestParams", () => {
+  describe("sampling parameters", () => {
+    const samplingCases: Params[] = [
+      { temperature: 0.2 },
+      { topP: 0.9 },
+      { topK: 10 },
+      { temperature: 0, topP: 0, topK: 0, seed: 0 },
+    ];
+
+    describe.each([
+      "anthropic/claude-opus-4-7",
+      "anthropic/claude-opus-5-5",
+      "anthropic/claude-sonnet-5-5",
+      "anthropic/claude-haiku-5-5",
+    ])("%s", (modelId) => {
+      it.each(samplingCases)(
+        "warns and omits unsupported sampling %j",
+        (sampling) => {
+          const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+          try {
+            const params = buildRequestParams(
+              modelId,
+              [user("Hello")],
+              undefined,
+              undefined,
+              {
+                ...sampling,
+                maxTokens: 4096,
+                stopSequences: ["END"],
+                thinking: { level: "medium" },
+              },
+            );
+            expect(params).not.toHaveProperty("temperature");
+            expect(params).not.toHaveProperty("top_p");
+            expect(params).not.toHaveProperty("top_k");
+            expect(params).not.toHaveProperty("seed");
+            expect(warn).toHaveBeenCalledTimes(Object.keys(sampling).length);
+            for (const key of Object.keys(sampling)) {
+              expect(warn).toHaveBeenCalledWith(
+                expect.stringContaining(`'${key}' parameter will be ignored`),
+              );
+            }
+            expect(params.max_tokens).toBe(4096);
+            expect(params.stop_sequences).toEqual(["END"]);
+            expect(params.thinking).toEqual({ type: "adaptive" });
+            expect(params.output_config).toEqual({ effort: "medium" });
+          } finally {
+            warn.mockRestore();
+          }
+        },
+      );
+    });
+
+    it.each([
+      "anthropic/claude-opus-4-6",
+      "anthropic/claude-sonnet-4-6",
+      "anthropic/claude-haiku-4-5",
+    ])("preserves supported sampling for %s", (modelId) => {
+      for (const value of [0, 0.2]) {
+        expect(
+          buildRequestParams(modelId, [user("Hello")], undefined, undefined, {
+            temperature: value,
+          }).temperature,
+        ).toBe(value);
+        expect(
+          buildRequestParams(modelId, [user("Hello")], undefined, undefined, {
+            topP: value,
+          }).top_p,
+        ).toBe(value);
+      }
+      for (const value of [0, 10]) {
+        expect(
+          buildRequestParams(modelId, [user("Hello")], undefined, undefined, {
+            topK: value,
+          }).top_k,
+        ).toBe(value);
+      }
+    });
+
+    it("does not warn for omitted sampling", () => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      try {
+        const params = buildRequestParams("anthropic/claude-opus-4-7", [
+          user("Hello"),
+        ]);
+        expect(params).not.toHaveProperty("temperature");
+        expect(params).not.toHaveProperty("top_p");
+        expect(params).not.toHaveProperty("top_k");
+        expect(warn).not.toHaveBeenCalled();
+      } finally {
+        warn.mockRestore();
+      }
+    });
+  });
+
   it("throws FeatureNotSupportedError when both temperature and topP specified", () => {
     const messages = [user("Hello")];
 
@@ -117,6 +214,18 @@ describe("buildRequestParams", () => {
   });
 
   describe("thinking config encoding", () => {
+    it("rejects a manual thinking budget at or above maxTokens", () => {
+      expect(() =>
+        buildRequestParams(
+          "anthropic/claude-haiku-4-5",
+          [user("Hello")],
+          undefined,
+          undefined,
+          { thinking: { level: "low" }, maxTokens: 1024 },
+        ),
+      ).toThrow(/must be less than max_tokens/);
+    });
+
     it("sets thinking disabled when level is none", () => {
       const messages = [user("Hello")];
 
@@ -435,6 +544,72 @@ describe("buildRequestParams", () => {
 });
 
 describe("format encoding", () => {
+  describe.each([
+    { name: "standard", encode: buildRequestParams },
+    { name: "beta", encode: buildBetaRequestParams },
+  ])("$name tool choice with thinking", ({ encode }) => {
+    const format = defineFormat({
+      mode: "tool",
+      __schema: {
+        type: "object",
+        properties: { title: { type: "string" } },
+        required: ["title"],
+        additionalProperties: false,
+      },
+    });
+    const lookup = defineTool({
+      name: "lookup",
+      description: "Find a book",
+      tool: () => "result",
+      __schema: {
+        type: "object",
+        properties: {},
+        required: [],
+        additionalProperties: false,
+      },
+    });
+
+    describe.each([
+      { name: "format tool only", tools: undefined, force: "tool" },
+      { name: "with another tool", tools: [lookup], force: "any" },
+    ])("$name", ({ tools, force }) => {
+      it.each([
+        { level: "medium", model: "claude-haiku-4-5", type: "enabled" },
+        { level: "medium", model: "claude-opus-4-7", type: "adaptive" },
+        { level: "none", model: "claude-haiku-4-5", type: "disabled" },
+        { level: "default", model: "claude-haiku-4-5", type: undefined },
+      ] as const)(
+        "keeps tool choice compatible with $type thinking",
+        ({ level, model, type }) => {
+          const params = encode(
+            `anthropic/${model}`,
+            [user("Recommend a book")],
+            tools,
+            format,
+            { thinking: { level } },
+          );
+
+          expect(params.thinking?.type).toBe(type);
+          expect(
+            params.tools?.map((tool) =>
+              "name" in tool ? tool.name : undefined,
+            ),
+          ).toEqual(tools ? ["lookup", FORMAT_TOOL_NAME] : [FORMAT_TOOL_NAME]);
+          expect(params.system).toEqual([
+            {
+              type: "text",
+              text: TOOL_MODE_INSTRUCTIONS,
+              cache_control: { type: "ephemeral" },
+            },
+          ]);
+          expect(params.tool_choice?.type).toBe(
+            type === "enabled" ? undefined : force,
+          );
+        },
+      );
+    });
+  });
+
   it("adds format tool when format mode is tool", () => {
     const messages = [user("Recommend a book")];
 
@@ -1193,5 +1368,32 @@ describe("ANTHROPIC_ERROR_MAP catch-all", () => {
 
   it("leaves errors from outside the SDK unmapped", () => {
     expect(mapped(new Error("unrelated"))).toBeUndefined();
+  });
+});
+
+describe("encodeToolSchema definitions", () => {
+  const properties = { node: { $ref: "#/$defs/Node" } };
+  const $defs = {
+    Node: { type: "object", properties: { child: { $ref: "#/$defs/Node" } } },
+  };
+  const tool = {
+    name: "walk",
+    description: "Walk a tree.",
+    parameters: {
+      type: "object" as const,
+      properties,
+      required: ["node"],
+      additionalProperties: false as const,
+      $defs,
+    },
+  };
+
+  it("keeps the $defs referenced by nested parameters", () => {
+    expect(encodeToolSchema(tool)).toHaveProperty("input_schema", {
+      type: "object",
+      properties,
+      required: ["node"],
+      $defs,
+    });
   });
 });

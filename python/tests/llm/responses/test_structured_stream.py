@@ -89,6 +89,80 @@ async def test_structured_stream_optional_nested_model(asynchronous: bool) -> No
     assert partials[-1].model_dump() == {"author": {"name": "Patrick", "year": None}}
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
+async def test_structured_stream_tool_mode_with_interleaved_regular_tool(
+    asynchronous: bool,
+) -> None:
+    """A regular tool call interleaved with the format tool is preserved and parsed."""
+
+    class Book(BaseModel):
+        title: str
+
+    chunks = [
+        llm.ToolCallStartChunk(id="fmt", name="__mirascope_formatted_output_tool__"),
+        llm.ToolCallStartChunk(id="other", name="get_book_info"),
+        llm.ToolCallChunk(id="fmt", delta='{"title":'),
+        llm.ToolCallChunk(id="other", delta='{"isbn":"x"}'),
+        llm.ToolCallChunk(id="fmt", delta='"The Hobbit"}'),
+        llm.ToolCallEndChunk(id="other"),
+        llm.ToolCallEndChunk(id="fmt"),
+    ]
+
+    if asynchronous:
+        response = create_async_stream_response_with_format(
+            chunks=chunks, format=llm.format(Book, mode="tool")
+        )
+        await response.finish()
+    else:
+        response = create_sync_stream_response_with_format(
+            chunks=chunks, format=llm.format(Book, mode="tool")
+        )
+        response.finish()
+
+    assert len(response.tool_calls) == 1
+    assert response.tool_calls[0].id == "other"
+    assert response.tool_calls[0].name == "get_book_info"
+    assert response.tool_calls[0].args == '{"isbn":"x"}'
+    assert response.parse() == Book(title="The Hobbit")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
+@pytest.mark.parametrize(
+    ("formattable", "serialized", "expected"),
+    [
+        (bool, "false", False),
+        (int, "0", 0),
+        (float, "0.0", 0.0),
+        (str, '""', ""),
+        (list[str], "[]", []),
+    ],
+    ids=["bool", "int", "float", "str", "list"],
+)
+async def test_structured_stream_yields_falsy_primitive_values(
+    asynchronous: bool, formattable: object, serialized: str, expected: object
+) -> None:
+    """Falsy primitive outputs (False, 0, "", []) are yielded like any other value."""
+    chunks = [
+        llm.TextStartChunk(),
+        llm.TextChunk(delta=f'{{"output": {serialized}}}'),
+        llm.TextEndChunk(),
+    ]
+    format = llm.format(cast(Any, formattable), mode="json")
+
+    if asynchronous:
+        async_response = create_async_stream_response_with_format(
+            chunks=chunks, format=format
+        )
+        partials = [partial async for partial in async_response.structured_stream()]
+    else:
+        response = create_sync_stream_response_with_format(chunks=chunks, format=format)
+        partials = list(response.structured_stream())
+
+    assert partials == [expected]
+
+
 class TestStructuredStreamSync:
     """Test synchronous structured streaming."""
 
