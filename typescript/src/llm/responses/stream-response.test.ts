@@ -38,13 +38,20 @@ function createTestStreamResponse(
     providerId: "anthropic",
     modelId: "anthropic/claude-sonnet-4-20250514",
     providerModelName: "claude-sonnet-4-20250514",
-    params: {},
     inputMessages: [],
     chunkIterator: iterator,
   });
 }
 
 describe("StreamResponse", () => {
+  it("ignores orphaned text and thought deltas", async () => {
+    const response = createTestStreamResponse([
+      { type: "text_chunk", contentType: "text", delta: "unstarted" },
+      { type: "thought_chunk", contentType: "thought", delta: "unstarted" },
+    ]);
+    await response.consume();
+    expect(response.content).toEqual([]);
+  });
   describe("wrapChunkIterator", () => {
     it("wraps the chunk iterator with a custom wrapper", async () => {
       const chunks: StreamResponseChunk[] = [

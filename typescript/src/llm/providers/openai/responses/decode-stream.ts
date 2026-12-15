@@ -179,10 +179,6 @@ export function decodeStreamEvent(
       chunks.push(finishReasonChunk(FinishReason.REFUSAL));
       break;
     /* v8 ignore stop */
-
-    // Other events don't produce content chunks
-    default:
-      break;
   }
 
   return chunks;

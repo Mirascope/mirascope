@@ -432,6 +432,22 @@ describe("RetryResponse.executeTools", () => {
     teardownMockProvider();
   });
 
+  it("executes the returned tool calls through the toolkit", async () => {
+    const response = await retryModel("mock/test-model", {
+      maxRetries: 1,
+    }).call("Hello");
+
+    const call = {
+      type: "tool_call" as const,
+      id: "call1",
+      name: "lookup",
+      args: "{}",
+    };
+    Object.defineProperty(response, "toolCalls", { value: [call] });
+    const execute = vi.spyOn(response.toolkit, "execute");
+    await response.executeTools();
+    expect(execute).toHaveBeenCalledWith(call);
+  });
   it("returns empty array when no tools", async () => {
     const model = retryModel("mock/test-model", { maxRetries: 3 });
     const response = await model.call("Hello");

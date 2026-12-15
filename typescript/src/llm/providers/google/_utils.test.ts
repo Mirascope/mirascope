@@ -634,3 +634,23 @@ describe("decodeResponse usage", () => {
     expect(usage?.inputTokens).toBe(100);
   });
 });
+
+it.each([
+  GoogleFinishReason.SAFETY,
+  GoogleFinishReason.RECITATION,
+  GoogleFinishReason.BLOCKLIST,
+  GoogleFinishReason.PROHIBITED_CONTENT,
+  GoogleFinishReason.SPII,
+])("handles %s refusals and hidden thoughts", (finishReason) => {
+  const response = new GenerateContentResponse();
+  response.candidates = [
+    {
+      finishReason,
+      content: { role: undefined, parts: [{ thought: true, text: "hidden" }] },
+    },
+  ];
+  const result = decodeResponse(response, "google/gemini-2.5-flash", false);
+  expect(result.finishReason).toBe(FinishReason.REFUSAL);
+  expect(result.assistantMessage.content).toEqual([]);
+  expect(result.assistantMessage.rawMessage).not.toHaveProperty("role");
+});

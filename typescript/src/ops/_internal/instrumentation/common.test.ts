@@ -377,6 +377,38 @@ describe("recordDroppedParams", () => {
 });
 
 describe("startModelSpan", () => {
+  it("safely represents parameters that cannot be converted to strings", () => {
+    const value = Object.assign(() => 0, {
+      [Symbol.toPrimitive]() {
+        throw new Error("cannot serialize");
+      },
+    });
+    const { droppedParams } = startModelSpan({
+      modelId: "openai/gpt-4o",
+      providerId: "openai",
+      messages: [],
+      params: { custom: value } as unknown as Parameters<
+        typeof startModelSpan
+      >[0]["params"],
+    });
+    expect(droppedParams["custom"]).toBe("<function>");
+  });
+  it("omits missing attributes and ignores untyped content from external instrumentation", () => {
+    const span = { setAttribute: vi.fn() };
+    vi.mocked(getTracer).mockReturnValue({
+      startSpan: () => span,
+    } as unknown as ReturnType<typeof getTracer>);
+    const input = {
+      modelId: "openai/gpt-4o",
+      messages: [{ role: "user", content: [{}] }],
+      params: {},
+    };
+    startModelSpan(input as unknown as Parameters<typeof startModelSpan>[0]);
+    expect(span.setAttribute).not.toHaveBeenCalledWith(
+      GenAIAttributes.PROVIDER_NAME,
+      undefined,
+    );
+  });
   beforeEach(() => {
     vi.clearAllMocks();
   });
@@ -1207,4 +1239,23 @@ describe("withSpanContext", () => {
     expect(result).toBe("result");
     expect(fn).toHaveBeenCalled();
   });
+});
+
+it("omits response attributes when a stream has no completed messages", () => {
+  const span = { setAttribute: vi.fn() };
+  attachResponse(
+    span as unknown as Parameters<typeof attachResponse>[0],
+    { modelId: "openai/gpt-4o", finishReason: null, raw: null } as Parameters<
+      typeof attachResponse
+    >[1],
+    [],
+  );
+  expect(span.setAttribute).not.toHaveBeenCalledWith(
+    GenAIAttributes.OUTPUT_MESSAGES,
+    expect.anything(),
+  );
+  expect(span.setAttribute).not.toHaveBeenCalledWith(
+    "mirascope.response.content",
+    expect.anything(),
+  );
 });

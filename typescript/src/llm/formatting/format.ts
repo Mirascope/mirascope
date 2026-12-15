@@ -404,7 +404,6 @@ function createFormat<T>(options: CreateFormatOptions<T>): Format<T> {
       }`;
 
       // Get all property keys as required
-      /* v8 ignore next */ // properties always exists in valid JSON schemas
       const properties = schema.properties ?? {};
       const required = Object.keys(properties);
 

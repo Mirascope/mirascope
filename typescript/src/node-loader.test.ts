@@ -59,6 +59,7 @@ describe("transformSource", () => {
             moduleResolution: "Node10",
             esModuleInterop: true,
             strict: true,
+            declaration: true,
           },
         }),
       );

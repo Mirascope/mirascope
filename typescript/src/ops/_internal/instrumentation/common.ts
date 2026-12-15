@@ -171,7 +171,6 @@ function normalizeDroppedValue(value: unknown): Jsonable {
   }
   try {
     return String(value);
-    /* v8 ignore next 3 - defensive: String() very rarely throws */
   } catch {
     return `<${typeof value}>`;
   }

@@ -292,6 +292,13 @@ function processContentParts(
           "Anthropic does not support audio inputs.",
         );
 
+      case "document":
+        blocks.push({
+          ...encodeDocument(part),
+          ...(shouldAddCache && { cache_control: { type: "ephemeral" } }),
+        });
+        break;
+
       /* v8 ignore start - tool encoding will be tested via e2e */
       case "tool_call":
         blocks.push({
@@ -316,13 +323,6 @@ function processContentParts(
         });
         break;
       /* v8 ignore stop */
-
-      case "document":
-        blocks.push({
-          ...encodeDocument(part),
-          ...(shouldAddCache && { cache_control: { type: "ephemeral" } }),
-        });
-        break;
 
       /* v8 ignore start - encodeThoughtsAsText will be tested via e2e */
       case "thought":

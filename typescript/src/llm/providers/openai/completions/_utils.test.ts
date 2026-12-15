@@ -962,3 +962,30 @@ describe("buildRequestParams format response_format", () => {
     expect(params.response_format).toBeUndefined();
   });
 });
+
+it("handles nested strict objects without declared properties", () => {
+  const format = defineFormat({
+    mode: "strict",
+    __schema: {
+      type: "object",
+      properties: { empty: { type: "object" } },
+      required: ["empty"],
+      additionalProperties: false,
+    },
+  });
+  const params = buildRequestParams(
+    "openai/gpt-4o:completions",
+    [user("Hi")],
+    undefined,
+    format,
+    undefined,
+    featureInfoForOpenAIModel("gpt-4o"),
+  );
+  expect(params.response_format).toMatchObject({
+    json_schema: {
+      schema: {
+        properties: { empty: { type: "object", additionalProperties: false } },
+      },
+    },
+  });
+});
