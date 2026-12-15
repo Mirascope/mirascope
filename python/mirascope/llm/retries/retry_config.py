@@ -79,7 +79,7 @@ class RetryArgs(TypedDict, total=False):
     """
 
     initial_delay: float
-    """Initial delay in seconds before the first retry. Defaults to 1.0."""
+    """Initial delay in seconds before the first retry. Defaults to 0.5."""
 
     max_delay: float
     """Maximum delay in seconds between retries. Defaults to 60.0."""
