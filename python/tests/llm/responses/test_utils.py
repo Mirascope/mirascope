@@ -6,9 +6,10 @@ import pytest
 from pydantic import BaseModel, Field
 
 from mirascope.llm.responses._utils import (
+    NO_PARTIAL_VALUE,
     extract_serialized_json,
-    is_decoded_null_output,
     parse_partial_json,
+    parse_partial_json_or_missing,
 )
 
 
@@ -255,15 +256,14 @@ class BookWithOptionalTitle(BaseModel):
 @pytest.mark.parametrize(
     ("json_text", "formattable", "expected"),
     [
-        ('{"output": null}', int | None, True),
-        ('Sure! {"output": null', int | None, True),
-        ('{"output": 0}', int | None, False),
-        ('{"output":', int | None, False),
-        ('{"output": null}', int, False),
-        ('{"output" null}', int | None, False),
-        ("no braces here", int | None, False),
-        ("[null]", int | None, False),
-        ('{"title": null}', BookWithOptionalTitle, False),
+        ('{"output": null}', int | None, None),
+        ('Sure! {"output": null', int | None, None),
+        ('{"output": 0}', int | None, 0),
+        ('{"output":', int | None, NO_PARTIAL_VALUE),
+        ('{"output": null}', int, NO_PARTIAL_VALUE),
+        ('{"output" null}', int | None, NO_PARTIAL_VALUE),
+        ("no braces here", int | None, NO_PARTIAL_VALUE),
+        ("[null]", int | None, NO_PARTIAL_VALUE),
     ],
     ids=[
         "null",
@@ -274,11 +274,16 @@ class BookWithOptionalTitle(BaseModel):
         "invalid-json",
         "no-json-object",
         "not-an-object",
-        "basemodel-format",
     ],
 )
-def test_is_decoded_null_output(
-    json_text: str, formattable: object, expected: bool
+def test_parse_partial_json_or_missing_primitive(
+    json_text: str, formattable: object, expected: object
 ) -> None:
-    """Only a completed null of a nullable primitive format counts as an output."""
-    assert is_decoded_null_output(json_text, cast(Any, formattable)) is expected
+    """Only a completed null of a nullable primitive is None; the rest is missing."""
+    assert parse_partial_json_or_missing(json_text, cast(Any, formattable)) is expected
+
+
+def test_parse_partial_json_or_missing_basemodel_field_null() -> None:
+    """A null field of a BaseModel is a partial model, never the missing marker."""
+    result = parse_partial_json_or_missing('{"title": null}', BookWithOptionalTitle)
+    assert cast(BookWithOptionalTitle, result).title is None

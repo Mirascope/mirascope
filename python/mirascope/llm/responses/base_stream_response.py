@@ -30,7 +30,7 @@ from ..formatting import (
 from ..messages import AssistantMessage, Message
 from ..tools import FORMAT_TOOL_NAME, ToolkitT
 from ..types import Jsonable
-from ._utils import is_decoded_null_output
+from ._utils import NO_PARTIAL_VALUE, parse_partial_json_or_missing
 from .finish_reason import FinishReasonChunk
 from .root_response import RootResponse
 from .streams import (
@@ -643,12 +643,13 @@ class BaseSyncStreamResponse(BaseStreamResponse[ChunkIterator, ToolkitT, Formatt
 
         for chunk in self.chunk_stream():
             if chunk.type == "text_chunk":
-                # `parse(partial=True)` returns None until the JSON can be parsed.
-                # Compare against None: a primitive output may be falsy (0, "").
-                partial = cast("Partial[FormattableT] | None", self.parse(partial=True))
-                if partial is not None or is_decoded_null_output(
+                # One pass over the text: NO_PARTIAL_VALUE until the JSON can be parsed,
+                # while None is a decoded null of a nullable primitive and is emitted.
+                # Compare by identity: a primitive output may be falsy (0, "").
+                partial = parse_partial_json_or_missing(
                     self.text(""), self.format.formattable
-                ):
+                )
+                if partial is not NO_PARTIAL_VALUE:
                     yield cast("Partial[FormattableT]", partial)
 
 
@@ -902,10 +903,11 @@ class BaseAsyncStreamResponse(
 
         async for chunk in self.chunk_stream():
             if chunk.type == "text_chunk":
-                # `parse(partial=True)` returns None until the JSON can be parsed.
-                # Compare against None: a primitive output may be falsy (0, "").
-                partial = cast("Partial[FormattableT] | None", self.parse(partial=True))
-                if partial is not None or is_decoded_null_output(
+                # One pass over the text: NO_PARTIAL_VALUE until the JSON can be parsed,
+                # while None is a decoded null of a nullable primitive and is emitted.
+                # Compare by identity: a primitive output may be falsy (0, "").
+                partial = parse_partial_json_or_missing(
                     self.text(""), self.format.formattable
-                ):
+                )
+                if partial is not NO_PARTIAL_VALUE:
                     yield cast("Partial[FormattableT]", partial)
