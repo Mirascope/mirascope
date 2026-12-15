@@ -54,6 +54,12 @@ def _extract_tool_usage(
     return [ProviderToolUsage(name="web_search", call_count=web_search_count)]
 
 
+def _cache_write_tokens(details: object | None) -> int:
+    """Read `cache_write_tokens` from the usage details, 0 if the SDK doesn't report it."""
+    value = getattr(details, "cache_write_tokens", None)
+    return value if isinstance(value, int) else 0
+
+
 def _decode_usage(
     usage: openai_types.ResponseUsage | None,
     output: list[openai_types.ResponseOutputItem] | None = None,
@@ -71,7 +77,7 @@ def _decode_usage(
             else None
         )
         or 0,
-        cache_write_tokens=0,
+        cache_write_tokens=_cache_write_tokens(usage.input_tokens_details),
         reasoning_tokens=(
             usage.output_tokens_details.reasoning_tokens
             if usage.output_tokens_details
@@ -90,6 +96,14 @@ def _serialize_output_item(
     return {key: value for key, value in item.model_dump().items() if value is not None}
 
 
+def _failed_response_error(response: openai_types.Response) -> APIError:
+    """Build the same provider error for failed calls and streams."""
+    error = response.error
+    code = error.code if error else "unknown_error"
+    message = error.message if error else "no error message"
+    return APIError(f"OpenAI response failed: {code}: {message}", provider="openai")
+
+
 def decode_response(
     response: openai_types.Response,
     model_id: OpenAIModelId,
@@ -98,6 +112,9 @@ def decode_response(
     include_thoughts: bool,
 ) -> tuple[AssistantMessage, FinishReason | None, Usage | None]:
     """Convert OpenAI Responses Response to mirascope AssistantMessage and usage."""
+    if response.status == "failed":
+        raise _failed_response_error(response)
+
     parts: list[AssistantContentPart] = []
     finish_reason: FinishReason | None = None
     refused = False
@@ -168,6 +185,17 @@ class _OpenAIResponsesChunkProcessor:
         self.refusal_encountered = False
         self.include_thoughts = include_thoughts
         self.web_search_count = 0
+        self.item_call_ids: dict[str, str] = {}
+        self.unnamed_call_ids: dict[int, str] = {}
+
+    def _call_id(self, item_id: str, output_index: int) -> str | None:
+        call_id = self.item_call_ids.get(item_id)
+        if call_id is None:
+            # Only an add without an item ID can bind its output slot later.
+            call_id = self.unnamed_call_ids.pop(output_index, None)
+            if call_id is not None:
+                self.item_call_ids[item_id] = call_id
+        return call_id
 
     def process_chunk(self, event: ResponseStreamEvent) -> ChunkIterator:
         """Process a single OpenAI Responses stream event and yield the appropriate content chunks."""
@@ -194,8 +222,10 @@ class _OpenAIResponsesChunkProcessor:
             elif event.type == "response.output_item.added":
                 item = event.item
                 if item.type == "function_call":
-                    self.current_tool_call_id = item.call_id
-                    self.current_tool_call_name = item.name
+                    if item.id is not None:
+                        self.item_call_ids[item.id] = item.call_id
+                    else:
+                        self.unnamed_call_ids[event.output_index] = item.call_id
                     yield ToolCallStartChunk(
                         id=item.call_id,
                         name=item.name,
@@ -204,10 +234,16 @@ class _OpenAIResponsesChunkProcessor:
                 elif item.type == "web_search_call":
                     self.web_search_count += 1
             elif event.type == "response.function_call_arguments.delta":
-                yield ToolCallChunk(id=self.current_tool_call_id, delta=event.delta)
+                call_id = self._call_id(event.item_id, event.output_index)
+                if call_id is not None:
+                    yield ToolCallChunk(id=call_id, delta=event.delta)
             elif event.type == "response.function_call_arguments.done":
-                yield ToolCallEndChunk(id=self.current_tool_call_id)
-                self.current_content_type = None
+                call_id = self._call_id(event.item_id, event.output_index)
+                if call_id is not None:
+                    del self.item_call_ids[event.item_id]
+                    yield ToolCallEndChunk(id=call_id)
+                    if not self.item_call_ids and not self.unnamed_call_ids:
+                        self.current_content_type = None
             elif (
                 event.type == "response.reasoning_text.delta"
                 or event.type == "response.reasoning_summary_text.delta"
@@ -235,12 +271,7 @@ class _OpenAIResponsesChunkProcessor:
             elif event.type == "response.completed":
                 yield from self._finalize(event.response)
             elif event.type == "response.failed":
-                error = event.response.error
-                code = error.code if error else "unknown_error"
-                message = error.message if error else "no error message"
-                raise APIError(
-                    f"OpenAI response failed: {code}: {message}", provider="openai"
-                )
+                raise _failed_response_error(event.response)
 
     def _finalize(self, response: openai_types.Response) -> ChunkIterator:
         """Emit the raw message, refusal finish reason and usage of a final response."""
@@ -266,7 +297,7 @@ class _OpenAIResponsesChunkProcessor:
                     else None
                 )
                 or 0,
-                cache_write_tokens=0,
+                cache_write_tokens=_cache_write_tokens(usage.input_tokens_details),
                 reasoning_tokens=(
                     usage.output_tokens_details.reasoning_tokens
                     if usage.output_tokens_details

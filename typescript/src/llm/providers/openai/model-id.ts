@@ -26,7 +26,10 @@ export function modelName(
   modelId: OpenAIModelId,
   apiMode: ApiMode | null,
 ): string {
-  const modelPart = modelId.replace(/^openai\//, "");
+  // Drop only the scope before the first "/", so a scoped model like
+  // "vllm/meta-llama/Llama-3.2-1B-Instruct" keeps the slash in its name.
+  const scopeEnd = modelId.indexOf("/");
+  const modelPart = scopeEnd === -1 ? modelId : modelId.slice(scopeEnd + 1);
   const baseName = modelPart
     .replace(/:responses$/, "")
     .replace(/:completions$/, "");

@@ -3,8 +3,9 @@
 from collections.abc import Iterator
 from unittest.mock import MagicMock, patch
 
+import httpx
 import pytest
-from openai import RateLimitError as OpenAIRateLimitError
+from openai import AsyncOpenAI, OpenAI, RateLimitError as OpenAIRateLimitError
 from openai.types.responses import Response
 from openai.types.responses.response_stream_event import ResponseStreamEvent
 
@@ -174,3 +175,70 @@ def test_decode_response_empty_tool_arguments() -> None:
         llm.ToolCall(id="call_2", name="whitespace_args_tool", args="{}"),
         llm.ToolCall(id="call_3", name="normal_args_tool", args='{"x": 1}'),
     ]
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.parametrize(
+    ("error", "expected_message"),
+    [
+        (
+            {"code": "server_error", "message": "The model crashed."},
+            "OpenAI response failed: server_error: The model crashed.",
+        ),
+        (None, "OpenAI response failed: unknown_error: no error message"),
+    ],
+)
+@pytest.mark.asyncio
+async def test_call_failed_response_raises_api_error(
+    asynchronous: bool, error: dict[str, str] | None, expected_message: str
+) -> None:
+    def respond(request: httpx.Request) -> httpx.Response:
+        assert request.method == "POST"
+        assert request.url.path == "/v1/responses"
+        return httpx.Response(
+            200,
+            json={
+                "id": "resp_failed",
+                "created_at": 1,
+                "model": "gpt-4o",
+                "object": "response",
+                "status": "failed",
+                "error": error,
+                "output": [],
+                "parallel_tool_calls": True,
+                "tools": [],
+                "tool_choice": "auto",
+            },
+        )
+
+    model = llm.Model("openai/gpt-4o:responses")
+    transport = httpx.MockTransport(respond)
+    with pytest.raises(llm.APIError) as exc_info:
+        if asynchronous:
+            async with httpx.AsyncClient(transport=transport) as http_client:
+                async_client = AsyncOpenAI(
+                    api_key="test",
+                    base_url="https://offline.test/v1",
+                    http_client=http_client,
+                )
+                with patch(
+                    "mirascope.llm.providers.openai.responses.provider.AsyncOpenAI",
+                    return_value=async_client,
+                ):
+                    await model.call_async("Say hi")
+        else:
+            with httpx.Client(transport=transport) as http_client:
+                client = OpenAI(
+                    api_key="test",
+                    base_url="https://offline.test/v1",
+                    http_client=http_client,
+                )
+                with patch(
+                    "mirascope.llm.providers.openai.responses.provider.OpenAI",
+                    return_value=client,
+                ):
+                    model.call("Say hi")
+
+    assert str(exc_info.value) == expected_message
+    assert exc_info.value.provider == "openai"
+    assert exc_info.value.status_code is None

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import copy
 import json
 from collections.abc import Sequence
 from functools import lru_cache
@@ -134,22 +135,40 @@ class GoogleKwargs(TypedDict, total=False):
     config: genai_types.GenerateContentConfigDict
 
 
+class _RecursiveRefError(Exception):
+    """Raised when a `$ref` points back at a definition that is being resolved."""
+
+
 def _resolve_refs(
-    schema: dict[str, Any], defs: dict[str, Any] | None = None
+    schema: dict[str, Any],
+    defs: dict[str, Any] | None = None,
+    resolving: frozenset[str] = frozenset(),
 ) -> dict[str, Any]:
-    """Recursively resolve $ref references in a JSON Schema object."""
+    """Recursively resolve $ref references in a JSON Schema object.
+
+    Raises:
+        _RecursiveRefError: If a definition refers to itself, directly or indirectly.
+    """
     if isinstance(schema, dict):
         if "$ref" in schema:
             ref_path = schema["$ref"]
             if ref_path.startswith("#/$defs/"):
                 ref_name = ref_path.split("/")[-1]
+                if ref_name in resolving:
+                    raise _RecursiveRefError(ref_name)
                 if defs and ref_name in defs:
-                    return _resolve_refs(defs[ref_name], defs)
+                    # Keep keywords next to `$ref` (e.g. a field's description);
+                    # they take precedence over those of the referenced schema.
+                    siblings = {k: v for k, v in schema.items() if k != "$ref"}
+                    return {
+                        **_resolve_refs(defs[ref_name], defs, resolving | {ref_name}),
+                        **_resolve_refs(siblings, defs, resolving),
+                    }
             return schema  # pragma: no cover
         else:
-            return {k: _resolve_refs(v, defs) for k, v in schema.items()}
+            return {k: _resolve_refs(v, defs, resolving) for k, v in schema.items()}
     elif isinstance(schema, list):
-        return [_resolve_refs(item, defs) for item in schema]
+        return [_resolve_refs(item, defs, resolving) for item in schema]
     else:
         return schema
 
@@ -173,7 +192,7 @@ def _encode_document(doc: Document) -> genai_types.PartDict:
     elif source.type == "text_document_source":
         return genai_types.PartDict(
             inline_data=genai_types.BlobDict(
-                data=base64.b64encode(source.data.encode("utf-8")),
+                data=source.data.encode("utf-8"),
                 mime_type=source.media_type,
             )
         )
@@ -299,6 +318,33 @@ def _encode_messages(
     return [_encode_message(message, model_id, encode_thoughts) for message in messages]
 
 
+def _has_schema_additional_properties(schema: object) -> bool:
+    """Whether a JSON Schema has an `additionalProperties` schema, e.g. from a `dict` field."""
+    if isinstance(schema, dict):
+        schema = cast(dict[str, object], schema)
+        if isinstance(schema.get("additionalProperties"), dict):
+            return True
+        return any(_has_schema_additional_properties(v) for v in schema.values())
+    if isinstance(schema, list):
+        return any(
+            _has_schema_additional_properties(v) for v in cast(list[object], schema)
+        )
+    return False
+
+
+def _is_recursive_schema(schema: dict[str, Any]) -> bool:
+    """Whether a JSON Schema has a `$defs` entry that refers to itself."""
+    defs = schema.get("$defs")
+    if not isinstance(defs, dict):
+        return False
+    body = {k: v for k, v in schema.items() if k != "$defs"}
+    try:
+        _resolve_refs(body, cast(dict[str, Any], defs))
+    except _RecursiveRefError:
+        return True
+    return False
+
+
 def _filter_schema(schema: dict[str, Any]) -> genai_types.SchemaDict:
     """Copy a JSON Schema node, keeping only fields the Google SDK accepts."""
     allowed = {
@@ -310,9 +356,8 @@ def _filter_schema(schema: dict[str, Any]) -> genai_types.SchemaDict:
             result[key] = {
                 name: _filter_schema(value) for name, value in result[key].items()
             }
-    for key in ("items", "additionalProperties"):
-        if key in result and isinstance(result[key], dict):
-            result[key] = _filter_schema(result[key])
+    if isinstance(result.get("items"), dict):
+        result["items"] = _filter_schema(result["items"])
     if "anyOf" in result:
         result["anyOf"] = [_filter_schema(value) for value in result["anyOf"]]
     return cast(genai_types.SchemaDict, result)
@@ -332,8 +377,21 @@ def _convert_tool_to_function_declaration(
 
     defs = schema_dict.get("$defs")
     properties = schema_dict.get("properties", {})
-    if defs:
-        properties = _resolve_refs(properties, defs)
+    # Google's `Schema` has no `additionalProperties` in the Gemini API, and a
+    # self-referential model can't be inlined. Both work as plain JSON Schema,
+    # which Google accepts as `parameters_json_schema`.
+    use_json_schema = _has_schema_additional_properties(schema_dict)
+    if defs and not use_json_schema:
+        try:
+            properties = _resolve_refs(properties, defs)
+        except _RecursiveRefError:
+            use_json_schema = True
+    if use_json_schema:
+        return genai_types.FunctionDeclarationDict(
+            name=tool.name,
+            description=tool.description,
+            parameters_json_schema=schema_dict,
+        )
     properties = {name: _filter_schema(value) for name, value in properties.items()}
 
     return genai_types.FunctionDeclarationDict(
@@ -426,7 +484,16 @@ def encode_request(
 
         if format.mode == "strict":
             google_config["response_mime_type"] = "application/json"
-            google_config["response_schema"] = format.schema
+            # google-genai rewrites a dict schema in place (e.g. `anyOf` with null
+            # becomes `nullable`), so send a copy and keep `format.schema` intact
+            # for later requests that reuse this format.
+            schema = copy.deepcopy(format.schema)
+            if _has_schema_additional_properties(schema) or _is_recursive_schema(
+                schema
+            ):
+                google_config["response_json_schema"] = schema
+            else:
+                google_config["response_schema"] = schema
         elif format.mode == "tool":
             format_tool_schema = format.create_tool_schema()
             format_tool = _convert_tool_to_function_declaration(format_tool_schema)

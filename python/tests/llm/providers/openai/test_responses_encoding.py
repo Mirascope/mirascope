@@ -2,8 +2,9 @@
 
 import base64
 import copy
-from typing import Any, cast
+from typing import Any, Generic, TypeVar, cast
 
+import pytest
 from inline_snapshot import snapshot
 from pydantic import BaseModel
 
@@ -309,3 +310,111 @@ def test_strict_format_requires_every_property() -> None:
     assert text["format"]["schema"]["additionalProperties"] is False
     assert "additionalProperties" not in format.schema
     assert format.schema == schema_before
+
+
+@pytest.mark.parametrize(
+    "model_id",
+    [
+        "openai/gpt-4-turbo:responses",
+        "openai/gpt-4:responses",
+        "openai/gpt-3.5-turbo:responses",
+        "openai/chatgpt-4o-latest:responses",
+    ],
+)
+def test_default_format_mode_is_tool_for_models_without_json_schema(
+    model_id: str,
+) -> None:
+    """The `:responses` suffix must not hide a model from the capability sets."""
+
+    class Book(BaseModel):
+        title: str
+
+    _, _, kwargs = encode_request(
+        model_id=cast(Any, model_id),
+        messages=[llm.messages.user("Recommend a book")],
+        format=Book,
+        tools=Toolkit(None),
+        params={},
+    )
+
+    assert "text" not in kwargs
+    assert cast(dict[str, Any], kwargs)["tool_choice"]["type"] == "function"
+
+
+def test_json_format_omits_json_object_for_models_without_it() -> None:
+    class Book(BaseModel):
+        title: str
+
+    format = llm.format(Book, mode="json")
+    assert format is not None
+
+    _, _, kwargs = encode_request(
+        model_id="openai/gpt-4:responses",
+        messages=[llm.messages.user("Recommend a book")],
+        format=format,
+        tools=Toolkit(None),
+        params={},
+    )
+
+    assert "text" not in kwargs
+
+
+def test_reasoning_model_skips_sampling_params(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Reasoning models reject temperature/top_p on the Responses API."""
+    with caplog.at_level("WARNING"):
+        _, _, kwargs = encode_request(
+            model_id="openai/o4-mini",
+            messages=[llm.messages.user("Hello")],
+            format=None,
+            tools=Toolkit(None),
+            params={"temperature": 0.7, "top_p": 0.9, "max_tokens": 100},
+        )
+
+    assert "temperature" not in kwargs
+    assert "top_p" not in kwargs
+    assert kwargs.get("max_output_tokens") == 100
+    assert "Skipping unsupported parameter: temperature=0.7" in caplog.text
+    assert "Skipping unsupported parameter: top_p=0.9" in caplog.text
+
+
+def test_non_reasoning_model_keeps_sampling_params() -> None:
+    _, _, kwargs = encode_request(
+        model_id="openai/gpt-4o",
+        messages=[llm.messages.user("Hello")],
+        format=None,
+        tools=Toolkit(None),
+        params={"temperature": 0.7, "top_p": 0.9},
+    )
+
+    assert kwargs.get("temperature") == 0.7
+    assert kwargs.get("top_p") == 0.9
+
+
+T = TypeVar("T")
+
+
+class Page(BaseModel, Generic[T]):
+    items: list[T]
+
+
+@pytest.mark.parametrize(
+    ("formattable", "expected"),
+    [(int | None, "int_None"), (Page[int], "Page_int")],
+)
+def test_strict_format_name_matches_openai_pattern(
+    formattable: Any,  # noqa: ANN401
+    expected: str,
+) -> None:
+    """OpenAI rejects schema names outside `^[a-zA-Z0-9_-]+$`."""
+    _, _, kwargs = encode_request(
+        model_id="openai/gpt-4o",
+        messages=[llm.messages.user("Hi")],
+        format=llm.format(formattable, mode="strict"),
+        tools=Toolkit(None),
+        params={},
+    )
+
+    text = cast(dict[str, Any], kwargs.get("text"))
+    assert text["format"]["name"] == expected

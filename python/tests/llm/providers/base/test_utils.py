@@ -385,3 +385,7 @@ def test_encode_tool_output_response_models_and_protocols() -> None:
     assert _utils.encode_tool_output_response(nested) == {
         "model": {"name": "test", "count": 3}
     }
+
+
+def test_sanitize_schema_name_never_returns_empty() -> None:
+    assert _utils.sanitize_schema_name("[] | !") == "format"

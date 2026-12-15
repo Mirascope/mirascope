@@ -125,8 +125,8 @@ class ToolParameterSchema(BaseModel):
     required: list[str] = Field(default_factory=list)
     """List of required parameter names."""
 
-    additionalProperties: bool = False
-    """Whether additional properties beyond those defined are allowed."""
+    additionalProperties: bool | dict[str, Any] = False
+    """Whether additional properties beyond those defined are allowed, or a schema for them."""
 
     defs: dict[str, dict[str, Any]] | None = Field(default=None, alias="$defs")
     """JSON Schema definitions for complex types referenced via $ref."""
@@ -244,9 +244,10 @@ class ToolSchema(Generic[ToolFnT]):
 
         field_definitions: dict[str, tuple[Any, Any]] = {}
         hints = get_type_hints(fn, include_extras=True)
+        signature = inspect.signature(fn)
 
         context_param_skipped = False
-        for param in inspect.signature(fn).parameters.values():
+        for param in signature.parameters.values():
             # Skip args that are provided by Python or Mirascope, not LLM-generated.
             # TODO: Handling of FromCallArgs
             if param.name in ("self", "cls"):
@@ -259,39 +260,54 @@ class ToolSchema(Generic[ToolFnT]):
 
             param_type = hints.get(param.name, Any)
             default = ... if param.default is inspect.Parameter.empty else param.default
+            field_name = param.name
+            if field_name.startswith("_"):
+                # Pydantic treats underscore names as private, but they are valid
+                # callable parameters. Keep the wire name as a field alias.
+                field_name = f"param{param.name}"
+                while (
+                    field_name in signature.parameters
+                    or field_name in field_definitions
+                ):
+                    field_name = f"param_{field_name}"
+            field_alias = param.name if field_name != param.name else None
             field_info = None
+
+            docstring_description: str | None = None
+            for arg in param_descriptions.args:
+                if arg.name == param.name:
+                    docstring_description = arg.description
+                    break
 
             if get_origin(param_type) is Annotated:
                 args = get_args(param_type)
                 if any(isinstance(annotation, FieldInfo) for annotation in args[1:]):
                     field_info = FieldInfo.from_annotation(param_type)
-                param_type = args[0]
+                    param_type = args[0]
 
             if field_info is not None:
                 # Keep schema metadata, but use the callable's parameter names and
                 # defaults rather than Field aliases, defaults or default factories.
                 field_value = Field(
                     default=default,
-                    description=field_info.description,
+                    alias=field_alias,
+                    description=field_info.description or docstring_description,
                     title=field_info.title,
                     examples=field_info.examples,
                     json_schema_extra=field_info.json_schema_extra,
                 )
                 field_value.metadata = list(field_info.metadata)
             else:
-                docstring_description: str | None = None
-                for arg in param_descriptions.args:
-                    if arg.name == param.name:
-                        docstring_description = arg.description
-                        break
-                if docstring_description:
+                if docstring_description or field_alias:
                     field_value = Field(
-                        default=default, description=docstring_description
+                        default=default,
+                        alias=field_alias,
+                        description=docstring_description,
                     )
                 else:
                     field_value = default
 
-            field_definitions[param.name] = (param_type, field_value)
+            field_definitions[field_name] = (param_type, field_value)
 
         TempModel = create_model("TempModel", **cast(dict[str, Any], field_definitions))
 
@@ -332,18 +348,47 @@ class ToolSchema(Generic[ToolFnT]):
             if name in self.parameters.properties
         }
 
-    def _parse_args(self, tool_call: ToolCall) -> dict[str, Any]:
+    @cached_property
+    def _positional_only_parameters(self) -> tuple[inspect.Parameter, ...]:
+        """Find positional-only parameters exposed in the tool's schema."""
+        return tuple(
+            param
+            for param in inspect.signature(self.fn).parameters.values()
+            if param.kind is inspect.Parameter.POSITIONAL_ONLY
+            and param.name in self.parameters.properties
+        )
+
+    def _parse_args(self, tool_call: ToolCall) -> tuple[list[Any], dict[str, Any]]:
         """Decode tool arguments while retaining their annotated Python types."""
-        kwargs = json.loads(
+        args: list[Any] = []
+        decoded: object = json.loads(
             tool_call.args if tool_call.args and tool_call.args.strip() else "{}"
         )
-        if isinstance(kwargs, dict):
+        kwargs = cast(dict[str, Any], decoded)
+        if isinstance(decoded, dict):
             for name, adapter in self._argument_adapters.items():
                 if name in kwargs:
                     # JSON mode also supports dates and tuples in strict models.
                     kwargs[name] = adapter.validate_json(json.dumps(kwargs[name]))
-        # Leave omitted defaults and unexpected arguments to the callable.
-        return cast(dict[str, Any], kwargs)
+
+            parameters = self._positional_only_parameters
+            last_supplied = max(
+                (i for i, param in enumerate(parameters) if param.name in kwargs),
+                default=-1,
+            )
+            # Fill earlier defaulted slots so later values keep their position.
+            for param in parameters[: last_supplied + 1]:
+                if param.name in kwargs:
+                    args.append(kwargs.pop(param.name))
+                elif param.default is inspect.Parameter.empty:
+                    raise TypeError(
+                        f"Missing required positional tool argument: {param.name!r}"
+                    )
+                else:
+                    args.append(param.default)
+
+        # Leave remaining omitted defaults and unexpected arguments to the callable.
+        return args, kwargs
 
 
 AnyToolSchema: TypeAlias = ToolSchema[AnyToolFn]

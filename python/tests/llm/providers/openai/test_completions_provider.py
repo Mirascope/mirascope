@@ -13,6 +13,38 @@ from mirascope.llm.providers.openai.completions._utils.decode import decode_resp
 from mirascope.llm.providers.openai.provider import OpenAIProvider
 
 
+def test_call_sends_full_scoped_model_name() -> None:
+    """The completions request preserves slashes in the provider's model name."""
+    provider = llm.register_provider(
+        "openai:completions", scope="vllm/", base_url="http://localhost:8000/v1"
+    )
+    assert isinstance(provider, llm.providers.BaseOpenAICompletionsProvider)
+    model_name = "meta-llama/Llama-3.2-1B-Instruct"
+    completion = ChatCompletion.model_validate(
+        {
+            "id": "chatcmpl-test",
+            "created": 1,
+            "model": model_name,
+            "object": "chat.completion",
+            "choices": [
+                {
+                    "index": 0,
+                    "finish_reason": "stop",
+                    "message": {"role": "assistant", "content": "Hello!"},
+                }
+            ],
+        }
+    )
+
+    with patch.object(
+        provider.client.chat.completions, "create", return_value=completion
+    ) as create:
+        llm.Model(f"vllm/{model_name}").call("Say hello")
+
+    create.assert_called_once()
+    assert create.call_args.kwargs["model"] == model_name
+
+
 def test_stream_rate_limit_error() -> None:
     """Test that OpenAI RateLimitError is caught and re-wrapped during streaming calls."""
     model = llm.Model("openai/gpt-4o:completions")

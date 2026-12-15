@@ -62,14 +62,18 @@ export function inferAudioType(data: Uint8Array): AudioMimeType {
     return "audio/wav";
   }
 
-  // MP3: starts with ID3 or 0xFF 0xFB (frame sync)
+  // MP3: ID3 tag or an MPEG-1, MPEG-2, or MPEG-2.5 Layer III frame
   if (
     (data[0] === 0x49 && data[1] === 0x44 && data[2] === 0x33) ||
     (data[0] === 0xff &&
       (data[1] === 0xfb ||
         data[1] === 0xfa ||
         data[1] === 0xf3 ||
-        data[1] === 0xf2))
+        data[1] === 0xf2 ||
+        data[1] === 0xe3 ||
+        data[1] === 0xe2) &&
+      data[2]! >> 4 !== 0x0f &&
+      ((data[2]! >> 2) & 0x03) !== 0x03)
   ) {
     return "audio/mp3";
   }
@@ -108,9 +112,17 @@ export function inferAudioType(data: Uint8Array): AudioMimeType {
     return "audio/flac";
   }
 
-  // AAC: starts with ADTS sync word 0xFFF (first 12 bits)
-  // Safe to use ! - we validated length >= 12 above
-  if (data[0] === 0xff && (data[1]! & 0xf0) === 0xf0) {
+  // AAC ADTS: 12-bit sync with layer bits 00 (ISO/IEC 13818-7).
+  // MPEG-4 is 0xF0/0xF1 and MPEG-2 is 0xF8/0xF9, with or without CRC.
+  // MPEG Layer I and II (0xF4-0xF7 and 0xFC-0xFF) share the 0xFFF prefix
+  // and are not AAC.
+  if (
+    data[0] === 0xff &&
+    (data[1] === 0xf0 ||
+      data[1] === 0xf1 ||
+      data[1] === 0xf8 ||
+      data[1] === 0xf9)
+  ) {
     return "audio/aac";
   }
 

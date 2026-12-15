@@ -7,18 +7,19 @@
 
 import type { Response as OpenAIResponse } from "openai/resources/responses/responses";
 
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 
 import type { AssistantMessage } from "@/llm/messages";
 
 import { Audio, Document, Image } from "@/llm/content";
-import { FeatureNotSupportedError } from "@/llm/exceptions";
+import { APIError, FeatureNotSupportedError } from "@/llm/exceptions";
 import { user } from "@/llm/messages";
 import {
   computeReasoning,
   buildRequestParams,
   decodeResponse,
   encodeMessages,
+  encodeToolSchema,
 } from "@/llm/providers/openai/responses/_utils";
 
 describe("computeReasoning", () => {
@@ -153,6 +154,43 @@ describe("audio encoding", () => {
   });
 });
 
+describe("buildRequestParams sampling params", () => {
+  it("omits temperature and topP for reasoning models and warns", () => {
+    const consoleSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    const params = buildRequestParams(
+      "openai/o4-mini:responses",
+      [user("Hello")],
+      undefined,
+      undefined,
+      { temperature: 0.7, topP: 0.9, maxTokens: 100 },
+    );
+
+    expect(params.temperature).toBeUndefined();
+    expect(params.top_p).toBeUndefined();
+    expect(params.max_output_tokens).toBe(100);
+    expect(consoleSpy).toHaveBeenCalledWith(
+      expect.stringContaining("temperature"),
+    );
+    expect(consoleSpy).toHaveBeenCalledWith(expect.stringContaining("topP"));
+
+    consoleSpy.mockRestore();
+  });
+
+  it("keeps temperature and topP for non-reasoning models", () => {
+    const params = buildRequestParams(
+      "openai/gpt-4o:responses",
+      [user("Hello")],
+      undefined,
+      undefined,
+      { temperature: 0.7, topP: 0.9 },
+    );
+
+    expect(params.temperature).toBe(0.7);
+    expect(params.top_p).toBe(0.9);
+  });
+});
+
 describe("document encoding", () => {
   it("encodes base64 document source as input_file", () => {
     const doc: Document = {
@@ -218,6 +256,72 @@ describe("document encoding", () => {
     });
   });
 
+  it("encodes Latin-1 text document source as UTF-8 base64 input_file", () => {
+    const text = "Café résumé";
+    const doc: Document = {
+      type: "document",
+      source: {
+        type: "text_document_source",
+        data: text,
+        mediaType: "text/plain",
+      },
+    };
+    const messages = [user(["Read this", doc])];
+
+    const params = buildRequestParams(
+      "openai/gpt-4o:responses",
+      messages,
+      undefined,
+      undefined,
+      {},
+    );
+
+    expect(params.input).toContainEqual({
+      role: "user",
+      content: [
+        { type: "input_text", text: "Read this" },
+        {
+          type: "input_file",
+          file_data: `data:text/plain;base64,${Buffer.from(text, "utf-8").toString("base64")}`,
+          filename: "document.txt",
+        },
+      ],
+    });
+  });
+
+  it("encodes non-Latin1 Unicode text document source as UTF-8 base64 input_file", () => {
+    const text = "Hello 日本語 🚀";
+    const doc: Document = {
+      type: "document",
+      source: {
+        type: "text_document_source",
+        data: text,
+        mediaType: "text/plain",
+      },
+    };
+    const messages = [user(["Read this", doc])];
+
+    const params = buildRequestParams(
+      "openai/gpt-4o:responses",
+      messages,
+      undefined,
+      undefined,
+      {},
+    );
+
+    expect(params.input).toContainEqual({
+      role: "user",
+      content: [
+        { type: "input_text", text: "Read this" },
+        {
+          type: "input_file",
+          file_data: `data:text/plain;base64,${Buffer.from(text, "utf-8").toString("base64")}`,
+          filename: "document.txt",
+        },
+      ],
+    });
+  });
+
   it("encodes URL document source as input_file with file_url", () => {
     const doc = Document.fromUrl("https://example.com/doc.pdf");
     const messages = [user(["Read this", doc])];
@@ -267,6 +371,23 @@ describe("raw message round-tripping", () => {
     },
   } as unknown as OpenAIResponse;
 
+  it("reports cache-write tokens when the SDK provides them", () => {
+    const response = {
+      ...mockOpenAIResponse,
+      usage: {
+        input_tokens: 100,
+        output_tokens: 5,
+        total_tokens: 105,
+        input_tokens_details: { cached_tokens: 20, cache_write_tokens: 30 },
+        output_tokens_details: { reasoning_tokens: 0 },
+      },
+    } as OpenAIResponse;
+    expect(
+      decodeResponse(response, "openai/gpt-4o:responses").usage
+        ?.cacheWriteTokens,
+    ).toBe(30);
+  });
+
   it("decodeResponse stores serialized output items in rawMessage", () => {
     const { assistantMessage } = decodeResponse(
       mockOpenAIResponse,
@@ -292,6 +413,21 @@ describe("raw message round-tripping", () => {
     );
 
     expect(assistantMessage.providerModelName).toBe("gpt-4o:responses");
+  });
+
+  it.each([
+    [{ code: "server_error", message: "Try again" }, "server_error: Try again"],
+    [null, "unknown_error: no error message"],
+  ])("raises for a failed response with error %j", (error, detail) => {
+    const response = {
+      ...mockOpenAIResponse,
+      status: "failed",
+      error,
+    } as OpenAIResponse;
+
+    expect(() => decodeResponse(response, "openai/gpt-4o:responses")).toThrow(
+      new APIError(`OpenAI response failed: ${detail}`, { provider: "openai" }),
+    );
   });
 
   it("encodeMessages reuses rawMessage for matching assistant messages", () => {
@@ -407,5 +543,32 @@ describe("raw message round-tripping", () => {
     // Should encode from content, not raw message
     expect(encoded).toHaveLength(2);
     expect(encoded[1]).toEqual({ role: "assistant", content: "Hello!" });
+  });
+});
+
+describe("encodeToolSchema definitions", () => {
+  const properties = { node: { $ref: "#/$defs/Node" } };
+  const $defs = {
+    Node: { type: "object", properties: { child: { $ref: "#/$defs/Node" } } },
+  };
+  const tool = {
+    name: "walk",
+    description: "Walk a tree.",
+    parameters: {
+      type: "object" as const,
+      properties,
+      required: ["node"],
+      additionalProperties: false as const,
+      $defs,
+    },
+  };
+
+  it("keeps the $defs referenced by nested parameters", () => {
+    expect(encodeToolSchema(tool)).toHaveProperty("parameters", {
+      type: "object",
+      properties,
+      required: ["node"],
+      $defs,
+    });
   });
 });
