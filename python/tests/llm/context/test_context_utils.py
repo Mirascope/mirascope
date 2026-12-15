@@ -108,3 +108,56 @@ def test_undefined_forward_reference() -> None:
 
     # Should hit the except block and return False since it's not a Context type
     assert not first_param_is_context(with_undefined_forward_ref)
+
+
+def test_context_with_unresolvable_other_annotation() -> None:
+    """Test that ctx is detected when another parameter's hint can't be resolved.
+
+    With `from __future__ import annotations`, a type imported only under
+    `TYPE_CHECKING` makes `get_type_hints` fail for the whole function.
+    """
+
+    def with_unresolvable_param(
+        ctx: "llm.Context[str]",
+        amount: "UndefinedType",  # pyright: ignore[reportUndefinedVariable] # noqa: F821
+    ) -> str:
+        return "hi"
+
+    assert first_param_is_context(with_unresolvable_param)
+
+
+def test_context_with_local_deps_forward_reference() -> None:
+    """Test that ctx is detected when its deps type is a local class."""
+
+    class LocalDeps:
+        pass
+
+    def with_local_deps(ctx: "llm.Context[LocalDeps]") -> str:
+        return "hi"
+
+    assert first_param_is_context(with_local_deps)
+    assert isinstance(llm.prompt(with_local_deps), llm.ContextPrompt)
+
+
+def test_evaluated_context_with_unresolvable_other_annotation() -> None:
+    """Test that an evaluated ctx hint is used when another hint can't be resolved."""
+
+    def with_unresolvable_param(
+        ctx: llm.Context[str],
+        amount: "UndefinedType",  # pyright: ignore[reportUndefinedVariable] # noqa: F821
+    ) -> str:
+        return "hi"
+
+    assert first_param_is_context(with_unresolvable_param)
+
+
+def test_unresolvable_context_attribute_forward_reference() -> None:
+    """Test that a dotted hint whose attribute doesn't exist is not a Context."""
+
+    def with_missing_attribute(
+        ctx: "llm.NotAContext[str]",  # pyright: ignore[reportAttributeAccessIssue]
+        amount: "UndefinedType",  # pyright: ignore[reportUndefinedVariable] # noqa: F821
+    ) -> str:
+        return "hi"
+
+    assert not first_param_is_context(with_missing_attribute)
