@@ -27,7 +27,6 @@ EXTRA_IMPORTS: dict[str, list[str]] = {
         "opentelemetry.instrumentation",
         "opentelemetry.exporter.otlp",
         "opentelemetry.propagators.b3",
-        "orjson",
         "opentelemetry.propagators.jaeger",
         "libcst",
         "packaging",
