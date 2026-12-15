@@ -96,7 +96,7 @@ def test_unsampled_spans_preserve_context_and_downstream_sampling(
                 headers: dict[str, str] = {}
                 mirascope.ops.inject_context(headers)
                 assert headers["traceparent"] == (
-                    f"00-{child.trace_id}-{child.span_id}-00"
+                    f"00-{child.trace_id}-{child.span_id}-{child_context.trace_flags:02x}"
                 )
                 with downstream.get_tracer("downstream").start_as_current_span(
                     "request", context=mirascope.ops.extract_context(headers)
@@ -131,7 +131,10 @@ def test_unsampled_traced_function_propagates_context(
     traced = outgoing_request.wrapped()
     assert traced.trace_id is not None
     assert traced.span_id is not None
-    assert traced.result["traceparent"] == (f"00-{traced.trace_id}-{traced.span_id}-00")
+    prefix, flags = traced.result["traceparent"].rsplit("-", 1)
+    assert prefix == f"00-{traced.trace_id}-{traced.span_id}"
+    # Other flag bits, such as the W3C random trace ID flag, may be set.
+    assert len(flags) == 2 and int(flags, 16) & 1 == 0
     assert otel_trace.get_current_span() is previous
     assert not unsampled_provider.get_finished_spans()
 
