@@ -8,12 +8,12 @@ from collections.abc import Generator
 import pytest
 from inline_snapshot import snapshot
 from opentelemetry import trace as otel_trace
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+from opentelemetry.sdk.trace.sampling import ALWAYS_OFF, ALWAYS_ON, ParentBased
 from opentelemetry.trace import (
-    NonRecordingSpan,
-    SpanContext,
-    TraceFlags,
-    TraceState,
+    NoOpTracerProvider,
     format_span_id,
     format_trace_id,
 )
@@ -23,43 +23,25 @@ import mirascope
 from ..utils import extract_span_data
 
 
-class _StaticNoOpTracer:
-    """A static no-op tracer that always returns non-recording spans."""
-
-    def start_span(self, name: str) -> NonRecordingSpan:
-        """Create a new non-recording span."""
-        context = SpanContext(
-            trace_id=0x1234567890ABCDEF1234567890ABCDEF,
-            span_id=0x1234567890ABCDEF,
-            is_remote=False,
-            trace_flags=TraceFlags(0x01),
-            trace_state=TraceState(),
-        )
-        return NonRecordingSpan(context)
-
-
-class _StaticNoOpProvider:
-    """A static no-op tracer provider for testing noop span behavior."""
-
-    def get_tracer(
-        self,
-        name: str,
-        version: str | None = None,
-        schema_url: str | None = None,
-        attributes: dict[str, object] | None = None,
-    ) -> _StaticNoOpTracer:
-        return _StaticNoOpTracer()
+@pytest.fixture
+def noop_provider(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Fixture that provides a no-op tracer provider for testing."""
+    monkeypatch.setattr(otel_trace, "_TRACER_PROVIDER", NoOpTracerProvider())
 
 
 @pytest.fixture
-def noop_provider() -> Generator[None, None, None]:
-    """Fixture that provides a no-op tracer provider for testing."""
-    original_provider = otel_trace._TRACER_PROVIDER  # pyright: ignore[reportPrivateUsage]
-    otel_trace._TRACER_PROVIDER = _StaticNoOpProvider()  # pyright: ignore[reportPrivateUsage]
+def unsampled_provider(
+    monkeypatch: pytest.MonkeyPatch,
+) -> Generator[InMemorySpanExporter, None, None]:
+    """Use the real SDK with valid contexts that the sampler does not record."""
+    provider = TracerProvider(sampler=ParentBased(ALWAYS_OFF))
+    exporter = InMemorySpanExporter()
+    provider.add_span_processor(SimpleSpanProcessor(exporter))
+    monkeypatch.setattr(otel_trace, "_TRACER_PROVIDER", provider)
     try:
-        yield
+        yield exporter
     finally:
-        otel_trace._TRACER_PROVIDER = original_provider  # pyright: ignore[reportPrivateUsage]
+        provider.shutdown()
 
 
 def test_noop_span_basic(noop_provider: None) -> None:
@@ -85,6 +67,97 @@ def test_noop_span_with_exception(noop_provider: None) -> None:
     ):
         span.set(test=True)
         raise ValueError("test error")
+
+
+def test_unsampled_spans_preserve_context_and_downstream_sampling(
+    unsampled_provider: InMemorySpanExporter,
+) -> None:
+    """Unsampled spans still propagate their IDs and parent sampling decision."""
+    previous = otel_trace.get_current_span()
+    downstream = TracerProvider(sampler=ParentBased(ALWAYS_ON))
+    downstream_exporter = InMemorySpanExporter()
+    downstream.add_span_processor(SimpleSpanProcessor(downstream_exporter))
+    try:
+        with mirascope.ops.span("parent") as parent:
+            parent_context = parent.span_context
+            assert parent_context is not None and parent_context.is_valid
+            assert not parent_context.trace_flags.sampled
+            assert not parent.is_noop
+            assert parent.trace_id == format_trace_id(parent_context.trace_id)
+            assert parent.span_id == format_span_id(parent_context.span_id)
+            assert otel_trace.get_current_span().get_span_context() == parent_context
+
+            with mirascope.ops.span("child") as child:
+                child_context = child.span_context
+                assert child_context is not None and child_context.is_valid
+                assert child_context.trace_id == parent_context.trace_id
+                assert child_context.span_id != parent_context.span_id
+                assert not child_context.trace_flags.sampled
+                headers: dict[str, str] = {}
+                mirascope.ops.inject_context(headers)
+                assert headers["traceparent"] == (
+                    f"00-{child.trace_id}-{child.span_id}-00"
+                )
+                with downstream.get_tracer("downstream").start_as_current_span(
+                    "request", context=mirascope.ops.extract_context(headers)
+                ) as request:
+                    request_context = request.get_span_context()
+                    assert request_context.trace_id == child_context.trace_id
+                    assert not request_context.trace_flags.sampled
+
+            assert otel_trace.get_current_span().get_span_context() == parent_context
+            parent.finish()
+            assert otel_trace.get_current_span() is previous
+
+        assert otel_trace.get_current_span() is previous
+        assert not unsampled_provider.get_finished_spans()
+        assert not downstream_exporter.get_finished_spans()
+    finally:
+        downstream.shutdown()
+
+
+def test_unsampled_traced_function_propagates_context(
+    unsampled_provider: InMemorySpanExporter,
+) -> None:
+    """The trace decorator retains valid IDs even when the span is not recorded."""
+
+    @mirascope.ops.trace
+    def outgoing_request() -> dict[str, str]:
+        headers: dict[str, str] = {}
+        mirascope.ops.inject_context(headers)
+        return headers
+
+    previous = otel_trace.get_current_span()
+    traced = outgoing_request.wrapped()
+    assert traced.trace_id is not None
+    assert traced.span_id is not None
+    assert traced.result["traceparent"] == (f"00-{traced.trace_id}-{traced.span_id}-00")
+    assert otel_trace.get_current_span() is previous
+    assert not unsampled_provider.get_finished_spans()
+
+
+def test_unsampled_span_propagates_its_own_id_under_remote_parent(
+    unsampled_provider: InMemorySpanExporter,
+) -> None:
+    """A local child replaces the remote span ID while preserving the trace ID."""
+    headers = {"traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-00"}
+    previous = otel_trace.get_current_span()
+    with mirascope.ops.propagated_context(extract_from=headers):
+        remote = otel_trace.get_current_span().get_span_context()
+        with mirascope.ops.span("local-child") as child:
+            context = child.span_context
+            assert context is not None and context.is_valid
+            assert context.trace_id == remote.trace_id
+            assert context.span_id != remote.span_id
+            assert not context.trace_flags.sampled
+            outgoing: dict[str, str] = {}
+            mirascope.ops.inject_context(outgoing)
+            assert outgoing["traceparent"] == (
+                f"00-{child.trace_id}-{child.span_id}-00"
+            )
+        assert otel_trace.get_current_span().get_span_context() == remote
+    assert otel_trace.get_current_span() is previous
+    assert not unsampled_provider.get_finished_spans()
 
 
 def test_span_records_attributes_and_events(
@@ -296,7 +369,7 @@ def test_span_concurrent_operations(span_exporter: InMemorySpanExporter) -> None
 
 
 def test_noop_span_logs_once(
-    caplog: pytest.LogCaptureFixture, noop_provider: _StaticNoOpProvider
+    caplog: pytest.LogCaptureFixture, noop_provider: None
 ) -> None:
     """Test that warning logs exactly once when spans operate in no-op mode."""
     from mirascope.ops._internal import spans as span_module

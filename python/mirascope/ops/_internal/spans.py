@@ -56,7 +56,8 @@ class Span:
         tracer = otel_trace.get_tracer("mirascope.ops")
         self._span = tracer.start_span(self._name)
 
-        if self._span.__class__.__name__ == "NonRecordingSpan":
+        # Unsampled spans still carry valid context that must propagate to children.
+        if not self._span.get_span_context().is_valid:
             self._is_noop = True
             self._span = None
             global _warned_noop
