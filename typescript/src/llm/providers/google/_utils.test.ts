@@ -1,15 +1,14 @@
+import {
+  FinishReason as GoogleFinishReason,
+  GenerateContentResponse,
+} from "@google/genai";
+import { describe, it, expect } from "vitest";
 /**
  * Unit tests for Google provider utilities.
  *
  * Note: Most encoding/decoding tests are covered by e2e tests in tests/e2e/.
  * These tests focus on error mapping and thinking config encoding.
  */
-
-import {
-  FinishReason as GoogleFinishReason,
-  GenerateContentResponse,
-} from "@google/genai";
-import { describe, it, expect } from "vitest";
 
 import type { AssistantMessage } from "@/llm/messages";
 import type { ToolSchema } from "@/llm/tools/tool-schema";
@@ -25,8 +24,10 @@ import {
   APIError,
   FeatureNotSupportedError,
 } from "@/llm/exceptions";
+import { defineFormat } from "@/llm/formatting";
 import { user } from "@/llm/messages";
 import { FinishReason } from "@/llm/responses/finish-reason";
+import { WebSearchTool } from "@/llm/tools";
 
 import {
   mapGoogleErrorByStatus,
@@ -653,4 +654,33 @@ it.each([
   expect(result.finishReason).toBe(FinishReason.REFUSAL);
   expect(result.assistantMessage.content).toEqual([]);
   expect(result.assistantMessage.rawMessage).not.toHaveProperty("role");
+});
+
+it("sends recursive strict output as an independent JSON Schema", () => {
+  const format = defineFormat({
+    mode: "strict",
+    __schema: {
+      type: "object",
+      properties: { children: { type: "array", items: { $ref: "#" } } },
+      required: ["children"],
+      additionalProperties: false,
+    },
+  });
+  const params = buildRequestParams(
+    "google/gemini-2.5-flash",
+    [user("tree")],
+    undefined,
+    format,
+  );
+  expect(params.config?.responseMimeType).toBe("application/json");
+  expect(params.config?.responseJsonSchema).toEqual(format.schema);
+  expect(params.config?.responseJsonSchema).not.toBe(format.schema);
+  expect(() =>
+    buildRequestParams(
+      "google/gemini-2.5-flash",
+      [user("tree")],
+      [new WebSearchTool()],
+      format,
+    ),
+  ).toThrow(FeatureNotSupportedError);
 });

@@ -7,6 +7,7 @@ import {
   trace as otelTrace,
   context as otelContext,
   SpanStatusCode,
+  isSpanContextValid,
   type Span as OtelSpan,
   type SpanContext,
 } from "@opentelemetry/api";
@@ -67,8 +68,8 @@ export class Span {
     const tracer = getTracer() ?? trace.getTracer("mirascope.ops");
     this._span = tracer.startSpan(this._name, undefined, otelContext.active());
 
-    // Check if this is a noop span (no tracer configured)
-    if (this._span.constructor.name === "NonRecordingSpan") {
+    // Unsampled spans still have a valid context to propagate.
+    if (!isSpanContextValid(this._span.spanContext())) {
       this._isNoop = true;
       this._span = null;
     } else {

@@ -101,11 +101,6 @@ describe("OpenAI-compatible streamed tool calls", () => {
         delta: '{"city":"Paris"}',
       },
       {
-        type: "tool_call_end_chunk",
-        contentType: "tool_call",
-        id: "call_paris",
-      },
-      {
         type: "tool_call_start_chunk",
         contentType: "tool_call",
         id: "call_london",
@@ -116,6 +111,11 @@ describe("OpenAI-compatible streamed tool calls", () => {
         contentType: "tool_call",
         id: "call_london",
         delta: '{"city":"London"}',
+      },
+      {
+        type: "tool_call_end_chunk",
+        contentType: "tool_call",
+        id: "call_paris",
       },
       {
         type: "tool_call_end_chunk",
@@ -196,6 +196,31 @@ describe("OpenAI-compatible streamed tool calls sharing an index", () => {
           : `end:${(part as { id: string }).id}`,
     );
 
+  it.each([undefined, 0])(
+    "resumes earlier IDs and their anonymous continuations with index %s",
+    (index) => {
+      expect(
+        summary([
+          chunk([call("a", '{"a":', "f", index)]),
+          chunk([call("b", '{"b":', "f", index)]),
+          chunk([call("a", "1", undefined, index)]),
+          chunk([call(undefined, "}", undefined, index)]),
+          chunk([call("b", "2}", undefined, index)]),
+          chunk([], "tool_calls"),
+        ]),
+      ).toEqual([
+        "start:a",
+        'a:{"a":',
+        "start:b",
+        'b:{"b":',
+        "a:1",
+        "a:}",
+        "b:2}",
+        "end:a",
+        "end:b",
+      ]);
+    },
+  );
   it("starts a new call when a known index brings a different id", () => {
     expect(
       summary([
@@ -320,4 +345,11 @@ describe("OpenAI-compatible streamed empty content", () => {
       { type: "text_chunk", contentType: "text", delta: "Hi" },
     ]);
   });
+});
+
+it("rejects fragments that cannot be assigned to a call", () => {
+  expect(() => toolChunks([chunk([call(undefined, "{}")])])).toThrow(
+    "Missing id",
+  );
+  expect(() => toolChunks([chunk([call("a", "{}")])])).toThrow("Missing name");
 });

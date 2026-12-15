@@ -572,3 +572,26 @@ it("builds an empty tool for a schema without declared properties", () => {
       .parameters.properties,
   ).toEqual({});
 });
+
+it("retains the referenced root fields and definitions for recursive tools", () => {
+  const properties = {
+    name: { type: "string" },
+    children: { type: "array", items: { $ref: "#/$defs/Node" } },
+  };
+  const $defs = { Node: { type: "object", properties } };
+  const schema = {
+    $ref: "#/$defs/Node",
+    $defs,
+  } as unknown as ToolParameterSchema;
+  const tool = defineFormat({
+    mode: "tool",
+    __schema: schema,
+  }).createToolSchema();
+  expect(tool.parameters).toEqual({
+    type: "object",
+    properties,
+    required: ["name", "children"],
+    additionalProperties: false,
+    $defs,
+  });
+});
