@@ -434,6 +434,11 @@ describe("versioned-calls", () => {
   });
 
   describe("extractSignatureFromString", () => {
+    it("recognizes method shorthand", () => {
+      expect(extractSignatureFromString("add(a, b) { return a + b; }")).toBe(
+        "(a, b)",
+      );
+    });
     it("should extract signature from arrow function", () => {
       const fnStr = "({ name }) => `Hello ${name}`";
       expect(extractSignatureFromString(fnStr)).toBe("({ name })");

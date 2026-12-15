@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   MirascopeError,
+  RetriesExhausted,
   ProviderError,
   APIError,
   AuthenticationError,
@@ -326,4 +327,8 @@ describe("MissingAPIKeyError", () => {
     expect(error.message).toContain("MIRASCOPE_API_KEY");
     expect(error.message).toContain("mirascope.com/docs/router");
   });
+});
+
+it("has no error cause when no attempts were made", () => {
+  expect(new RetriesExhausted([]).cause).toBeUndefined();
 });

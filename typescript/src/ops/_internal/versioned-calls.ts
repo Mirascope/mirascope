@@ -96,7 +96,6 @@ export function extractSignatureFromString(fnStr: string): string {
     return `(${funcMatch[1]})`;
   }
 
-  /* v8 ignore next 10 - method match and fallback are defensive, JS toString() always matches above patterns */
   // Try to match method syntax: name(params)
   const methodMatch = normalized.match(/^\w+\s*\(([^)]*)\)/);
   if (methodMatch) {

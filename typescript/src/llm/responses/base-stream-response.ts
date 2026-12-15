@@ -60,7 +60,7 @@ export interface BaseStreamResponseInit {
   providerModelName: string;
 
   /** Parameters used for the request */
-  params: Params;
+  params?: Params;
 
   /** The toolkit containing all tools available for this response */
   toolkit: BaseToolkit;
@@ -177,7 +177,7 @@ export class BaseStreamResponse<F = unknown> extends RootResponse<F> {
     this.providerId = args.providerId;
     this.modelId = args.modelId;
     this.providerModelName = args.providerModelName;
-    this.params = args.params;
+    this.params = args.params ?? {};
     this.toolkit = args.toolkit;
     this.format = args.format ?? null;
     this.inputMessages = args.inputMessages;
@@ -585,7 +585,7 @@ export class BaseStreamResponse<F = unknown> extends RootResponse<F> {
       if (this._currentContent && "text" in this._currentContent) {
         this._currentContent.text += chunk.delta;
       }
-    } else if (chunk.type === "text_end_chunk") {
+    } else {
       // Mark text as complete
       this._currentContent = null;
     }
@@ -618,7 +618,7 @@ export class BaseStreamResponse<F = unknown> extends RootResponse<F> {
       if (this._currentContent && "thought" in this._currentContent) {
         this._currentContent.thought += chunk.delta;
       }
-    } else if (chunk.type === "thought_end_chunk") {
+    } else {
       // Mark thought as complete
       this._currentContent = null;
     }
@@ -674,7 +674,7 @@ export class BaseStreamResponse<F = unknown> extends RootResponse<F> {
         );
       }
       toolCall.args += chunk.delta;
-    } else if (chunk.type === "tool_call_end_chunk") {
+    } else {
       // Finalize tool call and add to content
       const toolCall = this._currentToolCalls.get(chunk.id);
       if (!toolCall) {

@@ -177,3 +177,11 @@ describe("isOutputParser", () => {
     }
   });
 });
+
+it("names anonymous parsers", () => {
+  const parser = [() => 42][0]!;
+  expect(
+    defineOutputParser({ parser, formattingInstructions: "Return a number" })
+      .name,
+  ).toBe("outputParser");
+});

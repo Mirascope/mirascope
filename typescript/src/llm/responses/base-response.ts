@@ -46,7 +46,7 @@ export interface BaseResponseInit {
   /**
    * The parameters used to generate this response.
    */
-  params: Params;
+  params?: Params;
 
   /**
    * The toolkit containing all tools available for this response.
@@ -111,7 +111,7 @@ export class BaseResponse<F = unknown> extends RootResponse<F> {
     this.providerId = init.providerId;
     this.modelId = init.modelId;
     this.providerModelName = init.providerModelName;
-    this.params = init.params;
+    this.params = init.params ?? {};
     this.finishReason = init.finishReason;
     this.usage = init.usage;
     this.format = init.format ?? null;

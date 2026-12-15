@@ -296,6 +296,16 @@ describe("spans", () => {
       });
     });
 
+    it("records an event without attributes and ignores errors after finish", () => {
+      const s = new Span("example").start();
+      s.event("ready");
+      s.finish();
+      s.critical("late");
+      s.recordException(new Error("late"));
+      expect(exporter.getFinishedSpans()[0]!.events.map((e) => e.name)).toEqual(
+        ["ready"],
+      );
+    });
     describe("noop span behavior", () => {
       it("should create noop span when no tracer is configured", async () => {
         // Shutdown the provider to simulate no tracer configured

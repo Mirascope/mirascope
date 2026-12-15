@@ -1,9 +1,10 @@
+import { describe, it, expect } from "vitest";
 /**
  * Tests for Format class and utilities.
  */
-
-import { describe, it, expect } from "vitest";
 import { z } from "zod";
+
+import type { ToolParameterSchema } from "@/llm/tools/tool-schema";
 
 import type { FormatSpec } from "./types";
 
@@ -558,4 +559,16 @@ describe("resolveFormat", () => {
       "Format specification is missing __schema",
     );
   });
+});
+
+it("builds an empty tool for a schema without declared properties", () => {
+  const schema = {
+    type: "object",
+    required: [],
+    additionalProperties: false,
+  } as unknown as ToolParameterSchema;
+  expect(
+    defineFormat({ mode: "tool", __schema: schema }).createToolSchema()
+      .parameters.properties,
+  ).toEqual({});
 });

@@ -172,7 +172,6 @@ export function defineOutputParser<T>(
     writable: false,
   });
   Object.defineProperty(outputParser, "name", {
-    /* v8 ignore next */ // Fallback name rarely needed with named functions
     value: parser.name || "outputParser",
     enumerable: true,
     writable: false,

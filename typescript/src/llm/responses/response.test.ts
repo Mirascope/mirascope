@@ -47,7 +47,6 @@ describe("Response", () => {
         providerId: "anthropic",
         modelId: "anthropic/claude-sonnet-4-20250514",
         providerModelName: "claude-sonnet-4-20250514",
-        params: {},
         inputMessages: [user("Hi")],
         assistantMessage: mockAssistantMessage,
         finishReason: null,

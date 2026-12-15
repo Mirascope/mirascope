@@ -234,18 +234,10 @@ function decodeFinishReason(
   switch (finishReason) {
     case "length":
       return FinishReason.MAX_TOKENS;
-    /* v8 ignore start - content_filter is a rare edge case */
     case "content_filter":
       return FinishReason.REFUSAL;
-    /* v8 ignore stop */
-    case "stop":
-    case "tool_calls":
-    case "function_call":
-      return null; // Normal completion
-    /* v8 ignore start - exhaustive switch default */
     default:
-      return null;
-    /* v8 ignore stop */
+      return null; // Normal completion
   }
 }
 

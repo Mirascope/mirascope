@@ -195,6 +195,10 @@ function processContentParts(
         parts.push(encodeAudio(part));
         break;
 
+      case "document":
+        parts.push(encodeDocument(part));
+        break;
+
       /* v8 ignore start - tool encoding will be tested via e2e */
       case "tool_call":
         parts.push({
@@ -225,10 +229,6 @@ function processContentParts(
         break;
       }
       /* v8 ignore stop */
-
-      case "document":
-        parts.push(encodeDocument(part));
-        break;
 
       /* v8 ignore start - thought encoding will be tested via e2e */
 
@@ -724,7 +724,6 @@ function decodeFinishReason(
   switch (finishReason) {
     case GoogleFinishReason.MAX_TOKENS:
       return FinishReason.MAX_TOKENS;
-    /* v8 ignore next 6 - refusal reasons can't be reliably triggered in e2e tests */
     case GoogleFinishReason.SAFETY:
     case GoogleFinishReason.RECITATION:
     case GoogleFinishReason.BLOCKLIST:

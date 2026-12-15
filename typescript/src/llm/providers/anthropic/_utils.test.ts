@@ -32,7 +32,7 @@ import {
   FORMAT_TOOL_NAME,
   TOOL_MODE_INSTRUCTIONS,
 } from "@/llm/formatting";
-import { user } from "@/llm/messages";
+import { assistant, user } from "@/llm/messages";
 import { encodeToolSchema } from "@/llm/providers/anthropic/_utils";
 import { FinishReason } from "@/llm/responses/finish-reason";
 import { defineTool } from "@/llm/tools";
@@ -1395,5 +1395,34 @@ describe("encodeToolSchema definitions", () => {
       required: ["node"],
       $defs,
     });
+  });
+});
+
+it("skips trailing thoughts when assigning cache control", () => {
+  const message = assistant(
+    [
+      { type: "text", text: "visible" },
+      { type: "thought", thought: "hidden" },
+    ],
+    { modelId: null, providerId: null },
+  );
+  const result = encodeMessages([message], "anthropic/claude-haiku-4-5");
+  expect(result.messages[0]?.content).toEqual([
+    { type: "text", text: "visible", cache_control: { type: "ephemeral" } },
+  ]);
+});
+it("omits undefined fields when serializing a response", () => {
+  const { assistantMessage } = decodeResponse(
+    {
+      role: "assistant",
+      content: [{ type: "text", text: "hi", citations: undefined }],
+      usage: { input_tokens: 1, output_tokens: 1 },
+      stop_reason: "end_turn",
+    } as unknown as AnthropicMessage,
+    "anthropic/claude-haiku-4-5",
+  );
+  expect(assistantMessage.rawMessage).toStrictEqual({
+    role: "assistant",
+    content: [{ type: "text", text: "hi" }],
   });
 });

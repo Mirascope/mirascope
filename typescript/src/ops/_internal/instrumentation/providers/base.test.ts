@@ -141,6 +141,14 @@ describe("BaseInstrumentation", () => {
       expect(contentCaptureConfigured).toBe("default");
     });
 
+    it("restores the original value after multiple writes", () => {
+      const instance = TestInstrumentation.instance();
+      const original = process.env["TEST_CONTENT_CAPTURE"];
+      instance.instrument({ captureContent: "enabled" });
+      instance["setEnvVar"]("TEST_CONTENT_CAPTURE", "false");
+      instance.uninstrument();
+      expect(process.env["TEST_CONTENT_CAPTURE"]).toBe(original);
+    });
     it("configures content capture with enabled mode", () => {
       const instance = TestInstrumentation.instance();
 
