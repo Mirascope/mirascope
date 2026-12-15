@@ -1,28 +1,69 @@
 """Internal utility functions for the Mirascope."""
 
 import inspect
+import json
+import math
+import sys
 from collections.abc import Callable
-from typing import Any, TypeAlias
-
-import orjson
+from dataclasses import fields, is_dataclass
+from datetime import date, datetime, time, timezone
+from enum import Enum
+from typing import Any, TypeAlias, cast
+from uuid import UUID
 
 from .protocols import P, fn_wants_span
-
-ORJSON_OPTS = (
-    orjson.OPT_NON_STR_KEYS
-    | orjson.OPT_NAIVE_UTC
-    | orjson.OPT_SERIALIZE_NUMPY
-    | orjson.OPT_SERIALIZE_DATACLASS
-    | orjson.OPT_SERIALIZE_UUID
-)
 
 PrimitiveType: TypeAlias = str | int | float | bool
 
 
-def json_dumps(obj: Any) -> str:  # noqa: ANN401
-    """Serialize Python objects to JSON using orjson."""
-    # json should be utf-8 encoded, json key should be str
-    return orjson.dumps(obj, option=ORJSON_OPTS).decode("utf-8")
+def _trace_json_value(value: object) -> object:
+    """Normalize trace data without exposing arbitrary object attributes."""
+    if isinstance(value, Enum):
+        return _trace_json_value(value.value)
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
+    if isinstance(value, PrimitiveType) or value is None:
+        return value
+    if isinstance(value, datetime) and value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    if isinstance(value, (date, time)):
+        return value.isoformat()
+    if isinstance(value, UUID):
+        return str(value)
+    if isinstance(value, (list, tuple)):
+        return [
+            _trace_json_value(item)
+            for item in cast("list[object] | tuple[object, ...]", value)
+        ]
+    if isinstance(value, dict):
+        return {
+            _trace_json_value(key): _trace_json_value(item)
+            for key, item in cast("dict[object, object]", value).items()
+        }
+    if is_dataclass(value) and not isinstance(value, type):
+        return {
+            field.name: _trace_json_value(getattr(value, field.name))
+            for field in fields(value)
+            if not field.name.startswith("_")
+        }
+    # NumPy is optional. Only inspect it when the application already imported it.
+    numpy = sys.modules.get("numpy")
+    if numpy is not None and isinstance(value, (numpy.ndarray, numpy.generic)):
+        return _trace_json_value(numpy.asarray(value).tolist())
+    raise TypeError(f"Cannot serialize {type(value).__name__} as trace data")
+
+
+def json_dumps(obj: object) -> str:
+    """Serialize trace data as compact UTF-8 JSON."""
+    try:
+        return json.dumps(
+            _trace_json_value(obj),
+            ensure_ascii=False,
+            allow_nan=False,
+            separators=(",", ":"),
+        )
+    except RecursionError as exc:
+        raise ValueError("Circular or deeply nested trace data") from exc
 
 
 def _is_call_method(fn: Callable[..., Any]) -> bool:
