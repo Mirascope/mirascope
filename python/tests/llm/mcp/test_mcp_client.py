@@ -76,14 +76,14 @@ Args:
     name: The name of the person to greet
 
 Returns:
-    A personalized welcome message\
+    A personalized welcome message
 """
             )
             assert greet_tool.parameters.model_dump(
                 by_alias=True, exclude_none=True
             ) == snapshot(
                 {
-                    "properties": {"name": {"type": "string"}},
+                    "properties": {"name": {"title": "Name", "type": "string"}},
                     "required": ["name"],
                     "additionalProperties": False,
                 }
@@ -96,7 +96,7 @@ Returns:
 Answer the ultimate question of life, the universe, and everything.
 
 Returns:
-    A structured answer with metadata about the computation\
+    A structured answer with metadata about the computation
 """
             )
             assert answer_tool.parameters.model_dump(
@@ -118,7 +118,7 @@ Args:
     answer_data: The answer data to process
 
 Returns:
-    A formatted string describing the answer\
+    A formatted string describing the answer
 """
             )
             schema = process_tool.parameters.model_dump(
@@ -141,15 +141,18 @@ Returns:
                             "properties": {
                                 "name": {
                                     "description": "The name of the computer",
+                                    "title": "Name",
                                     "type": "string",
                                 },
                                 "years_computed": {
                                     "description": "How many years it took to compute",
+                                    "title": "Years Computed",
                                     "type": "integer",
                                 },
                             },
                             "required": ["name", "years_computed"],
                             "description": "Information about Deep Thought computer.",
+                            "title": "ComputerInfo",
                             "type": "object",
                         },
                         "UltimateAnswer": {
@@ -157,10 +160,12 @@ Returns:
                             "properties": {
                                 "answer": {
                                     "description": "The numerical answer",
+                                    "title": "Answer",
                                     "type": "integer",
                                 },
                                 "question": {
                                     "description": "The question that was asked",
+                                    "title": "Question",
                                     "type": "string",
                                 },
                                 "computed_by": {
@@ -169,6 +174,7 @@ Returns:
                                 },
                             },
                             "required": ["answer", "question", "computed_by"],
+                            "title": "UltimateAnswer",
                             "type": "object",
                         },
                     },
@@ -213,7 +219,16 @@ Returns:
                 [
                     {
                         "type": "text",
-                        "text": '{"answer":42,"question":"What is the answer to life, the universe, and everything?","computed_by":{"name":"Deep Thought","years_computed":7500000}}',
+                        "text": """\
+{
+  "answer": 42,
+  "question": "What is the answer to life, the universe, and everything?",
+  "computed_by": {
+    "name": "Deep Thought",
+    "years_computed": 7500000
+  }
+}\
+""",
                         "annotations": None,
                         "meta": None,
                     }

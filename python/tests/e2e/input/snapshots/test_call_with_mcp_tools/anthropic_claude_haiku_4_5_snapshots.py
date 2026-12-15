@@ -102,7 +102,7 @@ test_snapshot = snapshot(
                             result=[
                                 {
                                     "type": "text",
-                                    "text": '{"answer":42,"question":"What is the answer to life, the universe, and everything?","computed_by":{"name":"Deep Thought","years_computed":7500000}}',
+                                    "text": '{\n  "answer": 42,\n  "question": "What is the answer to life, the universe, and everything?",\n  "computed_by": {\n    "name": "Deep Thought",\n    "years_computed": 7500000\n  }\n}',
                                     "annotations": None,
                                     "meta": None,
                                 }
@@ -262,12 +262,13 @@ Args:
     name: The name of the person to greet
 
 Returns:
-    A personalized welcome message\
+    A personalized welcome message
 """,
                     "parameters": """\
 {
   "properties": {
     "name": {
+      "title": "Name",
       "type": "string"
     }
   },
@@ -286,7 +287,7 @@ Returns:
 Answer the ultimate question of life, the universe, and everything.
 
 Returns:
-    A structured answer with metadata about the computation\
+    A structured answer with metadata about the computation
 """,
                     "parameters": """\
 {
@@ -310,7 +311,7 @@ Args:
     answer_data: The answer data to process
 
 Returns:
-    A formatted string describing the answer\
+    A formatted string describing the answer
 """,
                     "parameters": """\
 {
@@ -329,10 +330,12 @@ Returns:
       "properties": {
         "name": {
           "description": "The name of the computer",
+          "title": "Name",
           "type": "string"
         },
         "years_computed": {
           "description": "How many years it took to compute",
+          "title": "Years Computed",
           "type": "integer"
         }
       },
@@ -340,6 +343,7 @@ Returns:
         "name",
         "years_computed"
       ],
+      "title": "ComputerInfo",
       "type": "object"
     },
     "UltimateAnswer": {
@@ -347,10 +351,12 @@ Returns:
       "properties": {
         "answer": {
           "description": "The numerical answer",
+          "title": "Answer",
           "type": "integer"
         },
         "question": {
           "description": "The question that was asked",
+          "title": "Question",
           "type": "string"
         },
         "computed_by": {
@@ -363,6 +369,7 @@ Returns:
         "question",
         "computed_by"
       ],
+      "title": "UltimateAnswer",
       "type": "object"
     }
   }

@@ -6,6 +6,7 @@ across unit, integration, and e2e tests.
 
 import argparse
 import asyncio
+import inspect
 import socket
 import subprocess
 import sys
@@ -13,8 +14,8 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import Literal
 
-from fastmcp import FastMCP
 from mcp.client.stdio import StdioServerParameters
+from mcp.server.fastmcp import FastMCP
 from pydantic import BaseModel, Field
 
 from mirascope import llm
@@ -60,7 +61,7 @@ async def example_mcp_client(
         [
             sys.executable,
             "-m",
-            "tests.llm.mcp.example_mcp_server",
+            "tests.llm.mcp.example_mcp_client",
             "--transport",
             transport,
             "--port",
@@ -115,7 +116,6 @@ class UltimateAnswer(BaseModel):
     computed_by: ComputerInfo = Field(description="Information about the computer")
 
 
-@test_server.tool()
 def greet(name: str) -> str:
     """Greet a user with very special welcome.
 
@@ -128,7 +128,6 @@ def greet(name: str) -> str:
     return f"Welcome to Zombo.com, {name}"
 
 
-@test_server.tool()
 def answer_ultimate_question() -> UltimateAnswer:
     """Answer the ultimate question of life, the universe, and everything.
 
@@ -142,7 +141,6 @@ def answer_ultimate_question() -> UltimateAnswer:
     )
 
 
-@test_server.tool()
 def process_answer(answer_data: UltimateAnswer) -> str:
     """Process and format an ultimate answer.
 
@@ -160,6 +158,11 @@ def process_answer(answer_data: UltimateAnswer) -> str:
         f"was computed by {answer_data.computed_by.name} "
         f"over {answer_data.computed_by.years_computed:,} years"
     )
+
+
+# Python versions differ in how they indent raw docstrings.
+for tool in (greet, answer_ultimate_question, process_answer):
+    test_server.add_tool(tool, description=f"{inspect.getdoc(tool)}\n")
 
 
 if __name__ == "__main__":
@@ -181,4 +184,7 @@ if __name__ == "__main__":
     if args.transport == "stdio":
         test_server.run()
     else:
-        test_server.run(transport=args.transport, host="127.0.0.1", port=args.port)
+        test_server.settings.port = args.port
+        test_server.run(
+            transport="sse" if args.transport == "sse" else "streamable-http"
+        )
