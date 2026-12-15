@@ -118,7 +118,8 @@ def test_stream_interleaved_fragments_use_the_call_id(index: int | None) -> None
         [
             make_chunk([tool_delta("call_paris", "get_weather", '{"city": ', index)]),
             make_chunk([tool_delta("call_london", "get_weather", '{"city": ', index)]),
-            make_chunk([tool_delta("call_paris", None, '"Paris"}', index)]),
+            make_chunk([tool_delta("call_paris", None, '"Paris"', index)]),
+            make_chunk([tool_delta(None, None, "}", index)]),
             make_chunk([tool_delta("call_london", None, '"London"}', index)]),
             make_chunk([], finish_reason="tool_calls"),
         ]

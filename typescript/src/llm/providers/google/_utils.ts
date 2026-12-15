@@ -54,6 +54,7 @@ import {
 } from "@/llm/exceptions";
 import { ParamHandler, type ProviderErrorMap } from "@/llm/providers/base";
 import { modelName } from "@/llm/providers/google/model-id";
+import { MODELS_WITHOUT_STRUCTURED_OUTPUT_AND_TOOLS_SUPPORT } from "@/llm/providers/google/model-info";
 import { FinishReason } from "@/llm/responses/finish-reason";
 import { createUsage } from "@/llm/responses/usage";
 import { ProviderTool, isProviderTool, isWebSearchTool } from "@/llm/tools";
@@ -474,6 +475,24 @@ export function buildRequestParams(
     const config: GenerateContentConfig = {
       maxOutputTokens: maxTokens,
     };
+
+    if (format?.mode === "strict") {
+      if (
+        tools?.length &&
+        MODELS_WITHOUT_STRUCTURED_OUTPUT_AND_TOOLS_SUPPORT.has(
+          modelName(modelId),
+        )
+      ) {
+        throw new FeatureNotSupportedError(
+          "strict formatting with tools",
+          "google",
+          modelId,
+        );
+      }
+      // Keep JSON Schema references intact instead of expanding recursive models.
+      config.responseMimeType = "application/json";
+      config.responseJsonSchema = structuredClone(format.schema);
+    }
 
     // Start with system instruction from messages
     let systemPrompt = systemInstruction;

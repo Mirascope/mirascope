@@ -129,6 +129,7 @@ class _OpenAIChunkProcessor:
         self.current_content_type: Literal["text", "tool_call"] | None = None
         self.current_tools: dict[int, tuple[str, str]] = {}
         self.index_slots: dict[int, int] = {}
+        self.last_tool_slot = 0
         self.refusal_encountered = False
 
     def _tool_call_index(
@@ -170,7 +171,7 @@ class _OpenAIChunkProcessor:
             return 0
         if tool_call_delta.id and tool_call_delta.id != self.current_tools[latest][0]:
             return latest + 1
-        return latest
+        return self.last_tool_slot
 
     def process_chunk(self, chunk: openai_types.ChatCompletionChunk) -> ChunkIterator:
         """Process a single OpenAI chunk and yield the appropriate content chunks."""
@@ -213,6 +214,7 @@ class _OpenAIChunkProcessor:
                     yield ToolCallEndChunk(id=tool_id)
                 self.current_tools.clear()
                 self.index_slots.clear()
+                self.last_tool_slot = 0
                 self.current_content_type = None
             if self.current_content_type is None:
                 yield TextStartChunk()
@@ -228,6 +230,7 @@ class _OpenAIChunkProcessor:
 
             for tool_call_delta in delta.tool_calls:
                 index = self._tool_call_index(tool_call_delta)
+                self.last_tool_slot = index
 
                 if index not in self.current_tools:
                     if not tool_call_delta.function or not (
@@ -261,6 +264,7 @@ class _OpenAIChunkProcessor:
                     yield ToolCallEndChunk(id=tool_id)
                 self.current_tools.clear()
                 self.index_slots.clear()
+                self.last_tool_slot = 0
             elif self.current_content_type is not None:  # pragma: no cover
                 raise NotImplementedError()
 

@@ -17,8 +17,8 @@ interface ConversionContext {
   checker: ts.TypeChecker;
   /** Definitions for referenced types ($defs). */
   definitions: Map<string, JsonSchemaProperty>;
-  /** Set of type names currently being processed (for cycle detection). */
-  processing: Set<string>;
+  /** Active types get a definition only when referenced recursively. */
+  processing: Map<ts.Type, string | null>;
 }
 
 /**
@@ -72,6 +72,25 @@ function isArrayLikeType(type: ts.Type, checker: ts.TypeChecker): boolean {
  * @returns The JSON Schema property.
  */
 export function typeToJsonSchema(
+  type: ts.Type,
+  ctx: ConversionContext,
+): JsonSchemaProperty {
+  const active = ctx.processing.get(type);
+  if (active !== undefined) {
+    const key = active ?? `Recursive${ctx.definitions.size}`;
+    ctx.processing.set(type, key);
+    ctx.definitions.set(key, {});
+    return { $ref: `#/$defs/${key}` };
+  }
+  ctx.processing.set(type, null);
+  const schema = convertType(type, ctx);
+  const key = ctx.processing.get(type);
+  ctx.processing.delete(type);
+  if (key) ctx.definitions.set(key, schema);
+  return schema;
+}
+
+function convertType(
   type: ts.Type,
   ctx: ConversionContext,
 ): JsonSchemaProperty {
@@ -317,11 +336,7 @@ export function typeToToolParameterSchema(
   type: ts.Type,
   checker: ts.TypeChecker,
 ): ToolParameterSchema {
-  const ctx: ConversionContext = {
-    checker,
-    definitions: new Map(),
-    processing: new Set(),
-  };
+  const ctx = createConversionContext(checker);
 
   const schema = typeToJsonSchema(type, ctx);
 
@@ -347,12 +362,9 @@ export function typeToToolParameterSchema(
     additionalProperties: false,
   };
 
-  // Coverage ignored: $defs only populated for recursive types (not yet implemented)
-  /* v8 ignore start */
   if (ctx.definitions.size > 0) {
     result.$defs = Object.fromEntries(ctx.definitions);
   }
-  /* v8 ignore end */
 
   return result;
 }
@@ -366,6 +378,6 @@ export function createConversionContext(
   return {
     checker,
     definitions: new Map(),
-    processing: new Set(),
+    processing: new Map(),
   };
 }
