@@ -11,9 +11,12 @@ from anthropic.types.beta import (
     BetaContentBlock,
     BetaRawMessageStreamEvent,
     BetaRedactedThinkingBlockParam,
+    BetaServerToolUseBlockParam,
     BetaTextBlockParam,
+    BetaTextCitationParam,
     BetaThinkingBlockParam,
     BetaToolUseBlockParam,
+    BetaWebSearchToolResultBlockParam,
 )
 from anthropic.types.beta.parsed_beta_message import ParsedBetaMessage
 
@@ -119,6 +122,8 @@ BetaContentBlockParam: TypeAlias = (
     | BetaThinkingBlockParam
     | BetaToolUseBlockParam
     | BetaRedactedThinkingBlockParam
+    | BetaServerToolUseBlockParam
+    | BetaWebSearchToolResultBlockParam
 )
 
 
@@ -186,8 +191,19 @@ class _BetaChunkProcessor:
                     "type": "redacted_thinking",
                     "data": content_block.data,
                 }
-            elif content_block.type in ("server_tool_use", "web_search_tool_result"):
-                pass  # Skip server-side tool content
+            elif content_block.type == "server_tool_use":
+                # Not surfaced as content, but kept in raw_message (as in
+                # beta_decode_response) so the next turn still sees the search.
+                self.current_block_param = cast(
+                    BetaServerToolUseBlockParam,
+                    {**content_block.model_dump(exclude_none=True), "input": {}},
+                )
+                self.accumulated_tool_json = ""
+            elif content_block.type == "web_search_tool_result":
+                self.current_block_param = cast(
+                    BetaWebSearchToolResultBlockParam,
+                    content_block.model_dump(exclude_none=True),
+                )
             else:
                 raise NotImplementedError(
                     f"Support for beta content block type `{content_block.type}` "
@@ -195,8 +211,8 @@ class _BetaChunkProcessor:
                 )
 
         elif event.type == "content_block_delta":
-            if self.current_block_param is None:
-                return  # Skip deltas for server-side tool content
+            if self.current_block_param is None:  # pragma: no cover
+                return  # Every delta follows its block's content_block_start
 
             delta = event.delta
             if delta.type == "text_delta":
@@ -207,14 +223,16 @@ class _BetaChunkProcessor:
                 self.current_block_param["text"] += delta.text
                 yield TextChunk(delta=delta.text)
             elif delta.type == "input_json_delta":
-                if self.current_block_param["type"] != "tool_use":  # pragma: no cover
+                block = self.current_block_param
+                if block["type"] == "server_tool_use":
+                    self.accumulated_tool_json += delta.partial_json
+                    return
+                if block["type"] != "tool_use":  # pragma: no cover
                     raise RuntimeError(
-                        f"Received input_json_delta for {self.current_block_param['type']} block"
+                        f"Received input_json_delta for {block['type']} block"
                     )
                 self.accumulated_tool_json += delta.partial_json
-                yield ToolCallChunk(
-                    id=self.current_block_param["id"], delta=delta.partial_json
-                )
+                yield ToolCallChunk(id=block["id"], delta=delta.partial_json)
             elif delta.type == "thinking_delta":
                 if self.current_block_param["type"] != "thinking":  # pragma: no cover
                     raise RuntimeError(
@@ -230,15 +248,24 @@ class _BetaChunkProcessor:
                     )
                 self.current_block_param["signature"] += delta.signature
             elif delta.type == "citations_delta":
-                pass  # Skip citations delta, preserved in raw_message
+                block = self.current_block_param
+                if block["type"] != "text":  # pragma: no cover
+                    raise RuntimeError(
+                        f"Received citations_delta for {block['type']} block"
+                    )
+                citation = cast(
+                    BetaTextCitationParam,
+                    delta.citation.model_dump(exclude_none=True),
+                )
+                block["citations"] = [*(block.get("citations") or []), citation]
             else:
                 raise RuntimeError(
                     f"Received unsupported delta type: {delta.type}"
                 )  # pragma: no cover
 
         elif event.type == "content_block_stop":
-            if self.current_block_param is None:
-                return  # Skip stop for server-side tool content
+            if self.current_block_param is None:  # pragma: no cover
+                return  # Every stop follows its block's content_block_start
 
             block_type = self.current_block_param["type"]
 
@@ -260,6 +287,19 @@ class _BetaChunkProcessor:
                     yield ThoughtEndChunk()
             elif block_type == "redacted_thinking":
                 pass  # No readable text, preserved in raw_message
+            elif block_type == "server_tool_use":
+                block = self.current_block_param
+                if block["type"] != "server_tool_use":  # pragma: no cover
+                    raise RuntimeError(
+                        f"Block type mismatch: stored {block['type']}, expected server_tool_use"
+                    )
+                block["input"] = (
+                    json.loads(self.accumulated_tool_json)
+                    if self.accumulated_tool_json
+                    else {}
+                )
+            elif block_type == "web_search_tool_result":
+                pass  # Results arrive whole in content_block_start
             else:
                 raise NotImplementedError
 
