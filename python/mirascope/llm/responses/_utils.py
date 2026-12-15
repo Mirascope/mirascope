@@ -144,3 +144,38 @@ def parse_partial_json(
         return cast(PrimitiveWrapperModel, instance).output
 
     return cast(Partial[FormattableT], instance)
+
+
+def is_decoded_null_output(json_text: str, formattable: type[FormattableT]) -> bool:
+    """Whether a primitive format's `output` is an explicit, valid JSON null.
+
+    `parse_partial_json` returns None both when no value has arrived yet and when
+    a nullable primitive decoded to null; this tells the two apart so that
+    structured streams can emit the null.
+    """
+    if not is_primitive_type(formattable):
+        return False
+
+    stripped = _strip_json_preamble(json_text)
+    if stripped is None:
+        return False
+
+    try:
+        parsed = jiter.from_json(stripped.encode(), partial_mode="trailing-strings")
+    except Exception:
+        return False
+    if (
+        not isinstance(parsed, dict)
+        or "output" not in parsed
+        or parsed["output"] is not None
+    ):
+        return False
+
+    try:
+        cast(type[BaseModel], create_wrapper_model(formattable)).model_validate(
+            {"output": None}
+        )
+    except Exception:
+        # Null is not valid for this format (e.g. `int`), so it is not a result.
+        return False
+    return True

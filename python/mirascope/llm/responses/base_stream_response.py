@@ -30,6 +30,7 @@ from ..formatting import (
 from ..messages import AssistantMessage, Message
 from ..tools import FORMAT_TOOL_NAME, ToolkitT
 from ..types import Jsonable
+from ._utils import is_decoded_null_output
 from .finish_reason import FinishReasonChunk
 from .root_response import RootResponse
 from .streams import (
@@ -645,8 +646,10 @@ class BaseSyncStreamResponse(BaseStreamResponse[ChunkIterator, ToolkitT, Formatt
                 # `parse(partial=True)` returns None until the JSON can be parsed.
                 # Compare against None: a primitive output may be falsy (0, "").
                 partial = cast("Partial[FormattableT] | None", self.parse(partial=True))
-                if partial is not None:
-                    yield partial
+                if partial is not None or is_decoded_null_output(
+                    self.text(""), self.format.formattable
+                ):
+                    yield cast("Partial[FormattableT]", partial)
 
 
 class BaseAsyncStreamResponse(
@@ -902,5 +905,7 @@ class BaseAsyncStreamResponse(
                 # `parse(partial=True)` returns None until the JSON can be parsed.
                 # Compare against None: a primitive output may be falsy (0, "").
                 partial = cast("Partial[FormattableT] | None", self.parse(partial=True))
-                if partial is not None:
-                    yield partial
+                if partial is not None or is_decoded_null_output(
+                    self.text(""), self.format.formattable
+                ):
+                    yield cast("Partial[FormattableT]", partial)

@@ -1,11 +1,15 @@
 import inspect
 import json
-from typing import cast
+from typing import Any, cast
 
 import pytest
 from pydantic import BaseModel, Field
 
-from mirascope.llm.responses._utils import extract_serialized_json, parse_partial_json
+from mirascope.llm.responses._utils import (
+    extract_serialized_json,
+    is_decoded_null_output,
+    parse_partial_json,
+)
 
 
 def test_extract_json_from_code_block() -> None:
@@ -242,3 +246,39 @@ def test_parse_partial_json_with_aliased_field() -> None:
 
     result = parse_partial_json('{"title": "Dune", "authorName": "Frank', Book)
     assert cast(Book, result).model_dump() == {"title": "Dune", "author_name": "Frank"}
+
+
+class BookWithOptionalTitle(BaseModel):
+    title: str | None = None
+
+
+@pytest.mark.parametrize(
+    ("json_text", "formattable", "expected"),
+    [
+        ('{"output": null}', int | None, True),
+        ('Sure! {"output": null', int | None, True),
+        ('{"output": 0}', int | None, False),
+        ('{"output":', int | None, False),
+        ('{"output": null}', int, False),
+        ('{"output" null}', int | None, False),
+        ("no braces here", int | None, False),
+        ("[null]", int | None, False),
+        ('{"title": null}', BookWithOptionalTitle, False),
+    ],
+    ids=[
+        "null",
+        "null-after-preamble",
+        "zero",
+        "unfinished",
+        "null-for-non-nullable",
+        "invalid-json",
+        "no-json-object",
+        "not-an-object",
+        "basemodel-format",
+    ],
+)
+def test_is_decoded_null_output(
+    json_text: str, formattable: object, expected: bool
+) -> None:
+    """Only a completed null of a nullable primitive format counts as an output."""
+    assert is_decoded_null_output(json_text, cast(Any, formattable)) is expected
