@@ -135,10 +135,10 @@ interactions:
       and finally process_answer.","type":"text"},{"id":"toolu_01KvRYjtnLPngaWxC4QS3UyC","input":{"name":"Mirascope"},"name":"greet","type":"tool_use"},{"id":"toolu_01VQEnPUA6pSmD9j8ZyjMhRJ","input":{},"name":"answer_ultimate_question","type":"tool_use"}]},{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_01KvRYjtnLPngaWxC4QS3UyC","content":"[{\"type\":
       \"text\", \"text\": \"Welcome to Zombo.com, Mirascope\", \"annotations\": null,
       \"meta\": null}]","cache_control":null},{"type":"tool_result","tool_use_id":"toolu_01VQEnPUA6pSmD9j8ZyjMhRJ","content":"[{\"type\":
-      \"text\", \"text\": \"{\\\"answer\\\":42,\\\"question\\\":\\\"What is the answer
-      to life, the universe, and everything?\\\",\\\"computed_by\\\":{\\\"name\\\":\\\"Deep
-      Thought\\\",\\\"years_computed\\\":7500000}}\", \"annotations\": null, \"meta\":
-      null}]","cache_control":{"type":"ephemeral"}}]}],"model":"claude-haiku-4-5","system":[{"type":"text","text":"You
+      \"text\", \"text\": \"{\\n  \\\"answer\\\": 42,\\n  \\\"question\\\": \\\"What
+      is the answer to life, the universe, and everything?\\\",\\n  \\\"computed_by\\\":
+      {\\n    \\\"name\\\": \\\"Deep Thought\\\",\\n    \\\"years_computed\\\": 7500000\\n  }\\n}\",
+      \"annotations\": null, \"meta\": null}]","cache_control":{"type":"ephemeral"}}]}],"model":"claude-haiku-4-5","system":[{"type":"text","text":"You
       have access to MCP tools. Use them as needed.","cache_control":{"type":"ephemeral"}}],"tools":[{"name":"greet","description":"Greet
       a user with very special welcome.\n\nArgs:\n    name: The name of the person
       to greet\n\nReturns:\n    A personalized welcome message\n","input_schema":{"properties":{"name":{"title":"Name","type":"string"}},"required":["name"],"additionalProperties":false,"type":"object"}},{"name":"answer_ultimate_question","description":"Answer
@@ -163,7 +163,7 @@ interactions:
       Connection:
       - keep-alive
       Content-Length:
-      - '3357'
+      - '3399'
       Content-Type:
       - application/json
       Host:
@@ -270,10 +270,10 @@ interactions:
       and finally process_answer.","type":"text"},{"id":"toolu_01KvRYjtnLPngaWxC4QS3UyC","input":{"name":"Mirascope"},"name":"greet","type":"tool_use"},{"id":"toolu_01VQEnPUA6pSmD9j8ZyjMhRJ","input":{},"name":"answer_ultimate_question","type":"tool_use"}]},{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_01KvRYjtnLPngaWxC4QS3UyC","content":"[{\"type\":
       \"text\", \"text\": \"Welcome to Zombo.com, Mirascope\", \"annotations\": null,
       \"meta\": null}]","cache_control":null},{"type":"tool_result","tool_use_id":"toolu_01VQEnPUA6pSmD9j8ZyjMhRJ","content":"[{\"type\":
-      \"text\", \"text\": \"{\\\"answer\\\":42,\\\"question\\\":\\\"What is the answer
-      to life, the universe, and everything?\\\",\\\"computed_by\\\":{\\\"name\\\":\\\"Deep
-      Thought\\\",\\\"years_computed\\\":7500000}}\", \"annotations\": null, \"meta\":
-      null}]","cache_control":null}]},{"role":"assistant","content":[{"citations":null,"text":"Great!
+      \"text\", \"text\": \"{\\n  \\\"answer\\\": 42,\\n  \\\"question\\\": \\\"What
+      is the answer to life, the universe, and everything?\\\",\\n  \\\"computed_by\\\":
+      {\\n    \\\"name\\\": \\\"Deep Thought\\\",\\n    \\\"years_computed\\\": 7500000\\n  }\\n}\",
+      \"annotations\": null, \"meta\": null}]","cache_control":null}]},{"role":"assistant","content":[{"citations":null,"text":"Great!
       Now let me use the process_answer tool with the data from answer_ultimate_question:","type":"text"},{"id":"toolu_015qCBwuXbQ6jwcJgM8Mz4PJ","input":{"answer_data":{"answer":42,"question":"What
       is the answer to life, the universe, and everything?","computed_by":{"name":"Deep
       Thought","years_computed":7500000}}},"name":"process_answer","type":"tool_use"}]},{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_015qCBwuXbQ6jwcJgM8Mz4PJ","content":"[{\"type\":
@@ -304,7 +304,7 @@ interactions:
       Connection:
       - keep-alive
       Content-Length:
-      - '4112'
+      - '4154'
       Content-Type:
       - application/json
       Host:
