@@ -13,8 +13,8 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import Literal
 
-from fastmcp import FastMCP
 from mcp.client.stdio import StdioServerParameters
+from mcp.server.fastmcp import FastMCP
 from pydantic import BaseModel, Field
 
 from mirascope import llm
@@ -60,7 +60,7 @@ async def example_mcp_client(
         [
             sys.executable,
             "-m",
-            "tests.llm.mcp.example_mcp_server",
+            "tests.llm.mcp.example_mcp_client",
             "--transport",
             transport,
             "--port",
@@ -146,7 +146,7 @@ def answer_ultimate_question() -> UltimateAnswer:
 def process_answer(answer_data: UltimateAnswer) -> str:
     """Process and format an ultimate answer.
 
-    This tool demonstrates a nested schema by accepting
+    This tool demonstrates complex schema with $defs by accepting
     a nested Pydantic model as input.
 
     Args:
@@ -181,4 +181,7 @@ if __name__ == "__main__":
     if args.transport == "stdio":
         test_server.run()
     else:
-        test_server.run(transport=args.transport, host="127.0.0.1", port=args.port)
+        test_server.settings.port = args.port
+        test_server.run(
+            transport="sse" if args.transport == "sse" else "streamable-http"
+        )

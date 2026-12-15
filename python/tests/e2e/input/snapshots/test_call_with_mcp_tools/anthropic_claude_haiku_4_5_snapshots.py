@@ -102,7 +102,7 @@ test_snapshot = snapshot(
                             result=[
                                 {
                                     "type": "text",
-                                    "text": '{"answer":42,"question":"What is the answer to life, the universe, and everything?","computed_by":{"name":"Deep Thought","years_computed":7500000}}',
+                                    "text": '{\n  "answer": 42,\n  "question": "What is the answer to life, the universe, and everything?",\n  "computed_by": {\n    "name": "Deep Thought",\n    "years_computed": 7500000\n  }\n}',
                                     "annotations": None,
                                     "meta": None,
                                 }
@@ -255,13 +255,21 @@ All three tools work together nicely to greet the user, retrieve the ultimate an
             "tools": [
                 {
                     "name": "greet",
-                    "description": "Greet a user with very special welcome.",
+                    "description": """\
+Greet a user with very special welcome.
+
+Args:
+    name: The name of the person to greet
+
+Returns:
+    A personalized welcome message
+""",
                     "parameters": """\
 {
   "properties": {
     "name": {
-      "type": "string",
-      "description": "The name of the person to greet"
+      "title": "Name",
+      "type": "string"
     }
   },
   "required": [
@@ -279,7 +287,7 @@ All three tools work together nicely to greet the user, retrieve the ultimate an
 Answer the ultimate question of life, the universe, and everything.
 
 Returns:
-    A structured answer with metadata about the computation\
+    A structured answer with metadata about the computation
 """,
                     "parameters": """\
 {
@@ -296,40 +304,64 @@ Returns:
                     "description": """\
 Process and format an ultimate answer.
 
-This tool demonstrates a nested schema by accepting
-a nested Pydantic model as input.\
+This tool demonstrates complex schema with $defs by accepting
+a nested Pydantic model as input.
+
+Args:
+    answer_data: The answer data to process
+
+Returns:
+    A formatted string describing the answer
 """,
                     "parameters": """\
 {
   "properties": {
     "answer_data": {
-      "description": "The answer data to process",
+      "$ref": "#/$defs/UltimateAnswer"
+    }
+  },
+  "required": [
+    "answer_data"
+  ],
+  "additionalProperties": false,
+  "defs": {
+    "ComputerInfo": {
+      "description": "Information about Deep Thought computer.",
+      "properties": {
+        "name": {
+          "description": "The name of the computer",
+          "title": "Name",
+          "type": "string"
+        },
+        "years_computed": {
+          "description": "How many years it took to compute",
+          "title": "Years Computed",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "years_computed"
+      ],
+      "title": "ComputerInfo",
+      "type": "object"
+    },
+    "UltimateAnswer": {
+      "description": "The answer to life, the universe, and everything.",
       "properties": {
         "answer": {
           "description": "The numerical answer",
+          "title": "Answer",
           "type": "integer"
         },
         "question": {
           "description": "The question that was asked",
+          "title": "Question",
           "type": "string"
         },
         "computed_by": {
-          "description": "Information about the computer",
-          "properties": {
-            "name": {
-              "description": "The name of the computer",
-              "type": "string"
-            },
-            "years_computed": {
-              "description": "How many years it took to compute",
-              "type": "integer"
-            }
-          },
-          "required": [
-            "name",
-            "years_computed"
-          ],
-          "type": "object"
+          "$ref": "#/$defs/ComputerInfo",
+          "description": "Information about the computer"
         }
       },
       "required": [
@@ -337,14 +369,10 @@ a nested Pydantic model as input.\
         "question",
         "computed_by"
       ],
+      "title": "UltimateAnswer",
       "type": "object"
     }
-  },
-  "required": [
-    "answer_data"
-  ],
-  "additionalProperties": false,
-  "defs": null
+  }
 }\
 """,
                     "strict": False,

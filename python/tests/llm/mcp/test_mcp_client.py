@@ -69,18 +69,21 @@ class TestMCPClient:
             # Verify greet tool schema with snapshot
             greet_tool = next(t for t in tools if t.name == "greet")
             assert greet_tool.description == snapshot(
-                "Greet a user with very special welcome."
+                """\
+Greet a user with very special welcome.
+
+Args:
+    name: The name of the person to greet
+
+Returns:
+    A personalized welcome message
+"""
             )
             assert greet_tool.parameters.model_dump(
                 by_alias=True, exclude_none=True
             ) == snapshot(
                 {
-                    "properties": {
-                        "name": {
-                            "type": "string",
-                            "description": "The name of the person to greet",
-                        }
-                    },
+                    "properties": {"name": {"title": "Name", "type": "string"}},
                     "required": ["name"],
                     "additionalProperties": False,
                 }
@@ -93,7 +96,7 @@ class TestMCPClient:
 Answer the ultimate question of life, the universe, and everything.
 
 Returns:
-    A structured answer with metadata about the computation\
+    A structured answer with metadata about the computation
 """
             )
             assert answer_tool.parameters.model_dump(
@@ -102,59 +105,79 @@ Returns:
                 {"properties": {}, "required": [], "additionalProperties": False}
             )
 
-            # Verify process_answer keeps the nested model schema.
+            # Verify process_answer tool schema with $defs
             process_tool = next(t for t in tools if t.name == "process_answer")
             assert process_tool.description == snapshot(
                 """\
 Process and format an ultimate answer.
 
-This tool demonstrates a nested schema by accepting
-a nested Pydantic model as input.\
+This tool demonstrates complex schema with $defs by accepting
+a nested Pydantic model as input.
+
+Args:
+    answer_data: The answer data to process
+
+Returns:
+    A formatted string describing the answer
 """
             )
             schema = process_tool.parameters.model_dump(
                 by_alias=True, exclude_none=True
             )
-            answer_data = schema["properties"]["answer_data"]
-            assert answer_data["type"] == "object"
-            assert answer_data["properties"]["computed_by"]["type"] == "object"
+            # Verify $defs is present and contains the nested model definitions
+            assert "$defs" in schema
+            assert "ComputerInfo" in schema["$defs"]
+            assert "UltimateAnswer" in schema["$defs"]
             # Full schema snapshot
             assert schema == snapshot(
                 {
                     "properties": {
-                        "answer_data": {
-                            "description": "The answer data to process",
+                        "answer_data": {"$ref": "#/$defs/UltimateAnswer"},
+                    },
+                    "required": ["answer_data"],
+                    "additionalProperties": False,
+                    "$defs": {
+                        "ComputerInfo": {
+                            "properties": {
+                                "name": {
+                                    "description": "The name of the computer",
+                                    "title": "Name",
+                                    "type": "string",
+                                },
+                                "years_computed": {
+                                    "description": "How many years it took to compute",
+                                    "title": "Years Computed",
+                                    "type": "integer",
+                                },
+                            },
+                            "required": ["name", "years_computed"],
+                            "description": "Information about Deep Thought computer.",
+                            "title": "ComputerInfo",
+                            "type": "object",
+                        },
+                        "UltimateAnswer": {
+                            "description": "The answer to life, the universe, and everything.",
                             "properties": {
                                 "answer": {
                                     "description": "The numerical answer",
+                                    "title": "Answer",
                                     "type": "integer",
                                 },
                                 "question": {
                                     "description": "The question that was asked",
+                                    "title": "Question",
                                     "type": "string",
                                 },
                                 "computed_by": {
+                                    "$ref": "#/$defs/ComputerInfo",
                                     "description": "Information about the computer",
-                                    "properties": {
-                                        "name": {
-                                            "description": "The name of the computer",
-                                            "type": "string",
-                                        },
-                                        "years_computed": {
-                                            "description": "How many years it took to compute",
-                                            "type": "integer",
-                                        },
-                                    },
-                                    "required": ["name", "years_computed"],
-                                    "type": "object",
                                 },
                             },
                             "required": ["answer", "question", "computed_by"],
+                            "title": "UltimateAnswer",
                             "type": "object",
                         },
                     },
-                    "required": ["answer_data"],
-                    "additionalProperties": False,
                 }
             )
 
@@ -196,7 +219,16 @@ a nested Pydantic model as input.\
                 [
                     {
                         "type": "text",
-                        "text": '{"answer":42,"question":"What is the answer to life, the universe, and everything?","computed_by":{"name":"Deep Thought","years_computed":7500000}}',
+                        "text": """\
+{
+  "answer": 42,
+  "question": "What is the answer to life, the universe, and everything?",
+  "computed_by": {
+    "name": "Deep Thought",
+    "years_computed": 7500000
+  }
+}\
+""",
                         "annotations": None,
                         "meta": None,
                     }
@@ -292,32 +324,6 @@ a nested Pydantic model as input.\
         assert result.result == [
             TextContent(type="text", text=text).model_dump() for text in expected_text
         ]
-
-
-@pytest.mark.asyncio
-async def test_preserves_external_tool_schema_defs() -> None:
-    """A server may still return schema references even though FastMCP inlines them."""
-    schema = {
-        "type": "object",
-        "properties": {"payload": {"$ref": "#/$defs/Payload"}},
-        "required": ["payload"],
-        "$defs": {
-            "Payload": {
-                "type": "object",
-                "properties": {"value": {"type": "string"}},
-                "required": ["value"],
-            }
-        },
-    }
-    page = ListToolsResult(tools=[MCPTool(name="nested", inputSchema=schema)])
-    server = _paginated_server([page], [])
-
-    async with create_connected_server_and_client_session(server) as session:
-        tools = await llm.mcp.MCPClient(session).list_tools()
-
-    assert len(tools) == 1
-    assert tools[0].parameters.properties == schema["properties"]
-    assert tools[0].parameters.defs == schema["$defs"]
 
 
 @pytest.mark.asyncio
