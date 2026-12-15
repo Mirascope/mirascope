@@ -1,6 +1,5 @@
 """Tests for OpenAICompletionsProvider"""
 
-import base64
 import copy
 from typing import Any, Generic, TypeVar, cast
 
@@ -265,7 +264,7 @@ def test_encode_base64_document() -> None:
 
 
 def test_encode_text_document() -> None:
-    """Test encoding a text document source as file for OpenAI Completions."""
+    """Test that a text document is sent as text, since Completions only takes PDF files."""
     doc = Document(
         source=TextDocumentSource(
             type="text_document_source",
@@ -283,7 +282,6 @@ def test_encode_text_document() -> None:
         feature_info=feature_info_for_openai_model("gpt-4o"),
         provider_id="openai:completions",
     )
-    encoded = base64.b64encode(b"Hello, world!").decode("utf-8")
     assert kwargs == snapshot(
         {
             "model": "gpt-4o",
@@ -292,13 +290,7 @@ def test_encode_text_document() -> None:
                     "role": "user",
                     "content": [
                         {"text": "Read this", "type": "text"},
-                        {
-                            "type": "file",
-                            "file": {
-                                "file_data": f"data:text/plain;base64,{encoded}",
-                                "filename": "document.txt",
-                            },
-                        },
+                        {"type": "text", "text": "Hello, world!"},
                     ],
                 }
             ],
