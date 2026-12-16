@@ -289,7 +289,6 @@ Returns:
             pytest.param(
                 ["existing"], {"quantity": 0}, False, ["existing"], id="dual-result"
             ),
-            pytest.param([], {"detail": "failed"}, True, [], id="error"),
         ],
     )
     async def test_structured_only_tool_result(
@@ -324,6 +323,47 @@ Returns:
         assert result.result == [
             TextContent(type="text", text=text).model_dump() for text in expected_text
         ]
+
+    @pytest.mark.parametrize(
+        ("content", "structured_content", "expected_message"),
+        [
+            pytest.param(["quota exceeded"], None, "quota exceeded", id="text"),
+            pytest.param(["bad", "input"], None, "bad\ninput", id="multi-text"),
+            pytest.param(
+                [], {"detail": "failed"}, '{"detail": "failed"}', id="structured"
+            ),
+            pytest.param([], None, "MCP tool 'stock' returned an error", id="empty"),
+        ],
+    )
+    async def test_error_tool_result(
+        self,
+        content: list[str],
+        structured_content: dict[str, object] | None,
+        expected_message: str,
+    ) -> None:
+        """A result the server marks `isError` is reported as a tool error."""
+        server = Server[dict[str, object]]("error-result")
+
+        async def list_tools(request: ListToolsRequest) -> ListToolsResult:
+            return _tool_page(["stock"])
+
+        async def call_tool(name: str, arguments: dict[str, object]) -> CallToolResult:
+            return CallToolResult(
+                content=[TextContent(type="text", text=text) for text in content],
+                structuredContent=structured_content,
+                isError=True,
+            )
+
+        server.list_tools()(list_tools)
+        server.call_tool()(call_tool)
+        async with create_connected_server_and_client_session(server) as session:
+            [tool] = await llm.mcp.MCPClient(session).list_tools()
+            result = await tool.execute(
+                llm.ToolCall(id="lookup", name="stock", args="{}")
+            )
+
+        assert isinstance(result.error, llm.ToolExecutionError)
+        assert str(result.error) == expected_message
 
 
 @pytest.mark.asyncio
