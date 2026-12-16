@@ -1,10 +1,11 @@
-import { trace as otelTrace } from "@opentelemetry/api";
 import {
   NodeTracerProvider,
   SimpleSpanProcessor,
   InMemorySpanExporter,
 } from "@opentelemetry/sdk-trace-node";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
+
+import { otel } from "@/optional-dependencies";
 
 import { Span } from "./spans";
 import { createVersionedResult } from "./versioned-functions";
@@ -23,7 +24,7 @@ describe("versioned-functions", () => {
 
   afterEach(async () => {
     await provider.shutdown();
-    otelTrace.disable();
+    otel().trace.disable();
   });
 
   describe("createVersionedResult", () => {
@@ -86,15 +87,15 @@ describe("versioned-functions", () => {
         );
       });
 
-      it("should not set attributes when spanId is null", () => {
-        // Shutdown tracer to get null spanId
-        provider.shutdown();
-        otelTrace.disable();
+      it("should not set attributes when spanId is null", async () => {
+        // Disable the same tracer singleton the synchronous SDK uses.
+        await provider.shutdown();
+        otel().trace.disable();
 
         const span = new Span("test").start();
         const result = createVersionedResult("test-result", span);
 
-        // Should not throw
+        expect(result.spanId).toBeNull();
         result.annotate({ label: "pass" });
 
         span.finish();

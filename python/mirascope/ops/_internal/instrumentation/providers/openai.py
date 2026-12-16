@@ -4,19 +4,23 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from opentelemetry.instrumentation.openai_v2 import OpenAIInstrumentor
-
 from .base import BaseInstrumentation, ContentCaptureMode
 
 if TYPE_CHECKING:
+    from opentelemetry.instrumentation.openai_v2 import OpenAIInstrumentor
     from opentelemetry.trace import TracerProvider
 
 
-class OpenAIInstrumentation(BaseInstrumentation[OpenAIInstrumentor]):
+class OpenAIInstrumentation(BaseInstrumentation["OpenAIInstrumentor"]):
     """Manages OpenTelemetry instrumentation lifecycle for the OpenAI SDK."""
+
+    _provider_extra = "openai"
 
     def _create_instrumentor(self) -> OpenAIInstrumentor:
         """Create a new OpenAI instrumentor instance."""
+        # This instrumentor imports the optional provider SDK.
+        from opentelemetry.instrumentation.openai_v2 import OpenAIInstrumentor
+
         return OpenAIInstrumentor()
 
     def _configure_capture_content(self, capture_content: ContentCaptureMode) -> None:

@@ -7,6 +7,8 @@ import threading
 from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING, Generic, Literal, Protocol, TypeVar
 
+from mirascope._stubs import _extra_installed, _make_import_error
+
 if TYPE_CHECKING:
     from opentelemetry.trace import TracerProvider
 
@@ -42,6 +44,7 @@ class BaseInstrumentation(ABC, Generic[InstrumentorT]):
     ensuring that different providers can be initialized independently without blocking.
     """
 
+    _provider_extra: str
     _instance: BaseInstrumentation[InstrumentorT] | None = None
     _instance_lock: threading.Lock
     _lock: threading.Lock
@@ -106,6 +109,11 @@ class BaseInstrumentation(ABC, Generic[InstrumentorT]):
             if self.is_instrumented:
                 return
 
+            if not _extra_installed(self._provider_extra):
+                raise _make_import_error(
+                    self._provider_extra, "provider instrumentation"
+                )
+
             self._set_env_var(
                 OTEL_SEMCONV_STABILITY_OPT_IN,
                 OTEL_SEMCONV_STABILITY_VALUE,
@@ -114,8 +122,8 @@ class BaseInstrumentation(ABC, Generic[InstrumentorT]):
 
             self._configure_capture_content(capture_content)
 
-            instrumentor = self._create_instrumentor()
             try:
+                instrumentor = self._create_instrumentor()
                 if tracer_provider is not None:
                     instrumentor.instrument(tracer_provider=tracer_provider)
                 else:

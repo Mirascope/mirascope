@@ -22,8 +22,8 @@ import { user } from "@/llm/messages";
 import { AnthropicBetaProvider } from "./beta-provider";
 
 // Mock the Anthropic SDK
-vi.mock("@anthropic-ai/sdk", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@anthropic-ai/sdk")>();
+vi.mock("@/optional-dependencies", async () => {
+  const actual = await import("@anthropic-ai/sdk");
   const mockCreate = vi.fn();
 
   // Create a mock class that mimics Anthropic client with beta.messages
@@ -57,8 +57,10 @@ vi.mock("@anthropic-ai/sdk", async (importOriginal) => {
   });
 
   return {
-    ...actual,
-    default: MockAnthropic,
+    anthropic: () => ({
+      ...actual,
+      default: MockAnthropic,
+    }),
   };
 });
 

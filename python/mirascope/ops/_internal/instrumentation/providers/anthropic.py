@@ -4,19 +4,23 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from opentelemetry.instrumentation.anthropic import AnthropicInstrumentor
-
 from .base import BaseInstrumentation, ContentCaptureMode
 
 if TYPE_CHECKING:
+    from opentelemetry.instrumentation.anthropic import AnthropicInstrumentor
     from opentelemetry.trace import TracerProvider
 
 
-class AnthropicInstrumentation(BaseInstrumentation[AnthropicInstrumentor]):
+class AnthropicInstrumentation(BaseInstrumentation["AnthropicInstrumentor"]):
     """Manages OpenTelemetry instrumentation lifecycle for the Anthropic SDK."""
+
+    _provider_extra = "anthropic"
 
     def _create_instrumentor(self) -> AnthropicInstrumentor:
         """Create a new Anthropic instrumentor instance."""
+        # This instrumentor imports the optional provider SDK.
+        from opentelemetry.instrumentation.anthropic import AnthropicInstrumentor
+
         return AnthropicInstrumentor()
 
     def _configure_capture_content(self, capture_content: ContentCaptureMode) -> None:

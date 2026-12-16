@@ -4,6 +4,7 @@ import sys
 from collections.abc import MutableSequence, Sequence
 from importlib.abc import Loader, MetaPathFinder
 from importlib.machinery import ModuleSpec
+from importlib.util import find_spec
 from types import ModuleType
 from typing import Any
 
@@ -31,6 +32,7 @@ EXTRA_IMPORTS: dict[str, list[str]] = {
         "libcst",
         "packaging",
         "opentelemetry.instrumentation.openai_v2",
+        "wrapt",
         "opentelemetry.instrumentation.anthropic",
         "opentelemetry.instrumentation.google_genai",
     ],
@@ -312,6 +314,15 @@ class _StubModule(ModuleType):
         return []
 
 
+def _extra_installed(extra_name: str) -> bool:
+    """Check for modules without importing provider SDKs via their instrumentors."""
+    try:
+        return all(find_spec(name) is not None for name in EXTRA_IMPORTS[extra_name])
+    except ModuleNotFoundError:
+        # A parent package of a dotted import is absent.
+        return False
+
+
 def stub_module_if_missing(
     module_path: str,
     package_name: str | Sequence[str],
@@ -349,8 +360,9 @@ def stub_module_if_missing(
         )
 
     def _extra_available(extra_name: str) -> bool:
-        imports_to_check = EXTRA_IMPORTS[extra_name]
-        for import_name in imports_to_check:
+        if extra_name == "ops":
+            return _extra_installed(extra_name)
+        for import_name in EXTRA_IMPORTS[extra_name]:
             try:
                 __import__(import_name)
             except ImportError:

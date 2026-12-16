@@ -1,6 +1,6 @@
 {
   "name": "mirascope",
-  "version": "2.8.3-alpha.0",
+  "version": "2.8.4-alpha.0",
   "private": false,
   "license": "MIT",
   "workspaces": [
@@ -55,7 +55,7 @@
   },
   "scripts": {
     "clean": "rm -rf dist .packs .tmp-install-test",
-    "build": "bun run clean && tsup src/index.ts src/transform/index.ts src/transform/plugins/vite.ts src/transform/plugins/esbuild.ts src/bun.ts src/node-loader.ts src/loader.ts --format esm,cjs --dts --sourcemap --out-dir dist --treeshake --external bun --external typescript",
+    "build": "bun run clean && tsup",
     "typecheck": "bunx tsc --noEmit",
     "lint": "bun run typecheck && bun run lint:oxlint && bun run format:check",
     "lint:oxlint": "oxlint .",
@@ -66,7 +66,7 @@
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:watch": "vitest",
-    "test:runtimes": "node --import mirascope/loader tests/runtimes/transformer-test.ts && bun tests/runtimes/transformer-test.ts && deno run --allow-read --allow-env --allow-net --node-modules-dir tests/runtimes/deno-test.ts",
+    "test:runtimes": "node tests/runtimes/optional-dependencies.mjs && node --import mirascope/loader tests/runtimes/transformer-test.ts && bun tests/runtimes/transformer-test.ts && deno run --allow-read --allow-env --allow-net --node-modules-dir tests/runtimes/deno-test.ts",
     "codegen": "bun run scripts/codegen/run.ts",
     "prepublishOnly": "bun run build",
     "pack:dry": "npm pack --dry-run",
@@ -98,6 +98,7 @@
     "esbuild": "^0.28.2",
     "jiti": "^2.4.2",
     "openai": "^6.16.0",
+    "otel-api-types": "npm:@opentelemetry/api@1.9.0",
     "oxfmt": "^0.27.0",
     "oxlint": "^1.42.0",
     "tslib": "^2.8.1",
