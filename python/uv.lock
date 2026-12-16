@@ -1452,6 +1452,7 @@ all = [
     { name = "opentelemetry-sdk" },
     { name = "packaging" },
     { name = "proto-plus" },
+    { name = "wrapt" },
 ]
 anthropic = [
     { name = "anthropic" },
@@ -1481,6 +1482,7 @@ ops = [
     { name = "opentelemetry-propagator-jaeger" },
     { name = "opentelemetry-sdk" },
     { name = "packaging" },
+    { name = "wrapt" },
 ]
 
 [package.dev-dependencies]
@@ -1527,6 +1529,7 @@ requires-dist = [
     { name = "proto-plus", marker = "extra == 'google'", specifier = ">=1.24.0" },
     { name = "pydantic", specifier = ">=2.0.0" },
     { name = "typing-extensions", specifier = ">=4.10.0" },
+    { name = "wrapt", marker = "extra == 'ops'", specifier = "<2" },
 ]
 provides-extras = ["anthropic", "google", "openai", "mcp", "ops", "mlx", "all"]
 

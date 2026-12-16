@@ -24,6 +24,10 @@ pip install "mirascope[all]"
 pip install "mirascope[openai]"
 ```
 
+Ops tracing works without any provider SDKs. Install `mirascope[ops]` for
+tracing alone, or combine extras such as `mirascope[ops,openai]` to instrument
+one provider.
+
 ## Usage
 
 Here's an example of creating a simple agent, with tool-calling and streaming, using Mirascope. For many more examples, [read the docs](https://mirascope.com/docs).

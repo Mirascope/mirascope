@@ -73,6 +73,8 @@ ops = [
     "libcst>=1.8.6",
     "packaging>=25.0",
     "opentelemetry-instrumentation-openai-v2>=2.0b0,<3",
+    # OpenAI instrumentation passes module= to wrap_function_wrapper (renamed in wrapt 2).
+    "wrapt<2",
     "opentelemetry-instrumentation-anthropic>=0.50.0,<1",
     "opentelemetry-instrumentation-google-genai>=0.3b0,<1",
 ]
