@@ -517,3 +517,7 @@ def multi_decorator_with_version_fn() -> str:
 @test_decorator("test_param")
 def version_first_multi_decorator_fn() -> str:
     return "Hello, world!"
+
+
+def non_ascii_fn() -> str:
+    return "Réponds en français, 用中文回答 🚀"

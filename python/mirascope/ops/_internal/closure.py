@@ -1038,7 +1038,10 @@ class _DependencyCollector:
 
 def _run_ruff(code: str) -> str:
     """Returns formatted code using ruff formatter."""
-    with tempfile.NamedTemporaryFile(mode="w", suffix=".py", delete=False) as tmp_file:
+    # Ruff reads and writes UTF-8, whatever the locale (cp1252 on Windows).
+    with tempfile.NamedTemporaryFile(
+        mode="w", suffix=".py", delete=False, encoding="utf-8"
+    ) as tmp_file:
         tmp_file.write(code)
         tmp_path = Path(tmp_file.name)
 
@@ -1060,7 +1063,7 @@ def _run_ruff(code: str) -> str:
             capture_output=True,
             text=True,
         )
-        processed_code = tmp_path.read_text()
+        processed_code = tmp_path.read_text(encoding="utf-8")
         return processed_code
     finally:
         tmp_path.unlink()
