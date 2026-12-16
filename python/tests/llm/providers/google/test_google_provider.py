@@ -576,3 +576,37 @@ def test_decode_usage_without_candidates_token_count() -> None:
     assert usage.input_tokens == 100
     assert usage.output_tokens == 30
     assert usage.reasoning_tokens == 30
+
+
+@pytest.mark.parametrize("include_thoughts", [True, False])
+def test_stream_text_followed_by_thought(include_thoughts: bool) -> None:
+    """A thought with text closes the preceding text block even when hidden."""
+    model = llm.Model(
+        "google/gemini-2.5-flash",
+        thinking={"level": "low", "include_thoughts": include_thoughts},
+    )
+    provider = model.provider
+    assert isinstance(provider, GoogleProvider)
+    parts = [
+        genai_types.Part(text="First"),
+        genai_types.Part(text="Summary", thought=True),
+        genai_types.Part(text="Last"),
+    ]
+    chunk = GenerateContentResponse(
+        candidates=[
+            genai_types.Candidate(
+                content=genai_types.Content(parts=parts),
+                finish_reason=genai_types.FinishReason.STOP,
+            )
+        ]
+    )
+    with patch.object(
+        provider.client.models, "generate_content_stream", return_value=iter([chunk])
+    ):
+        response = model.stream("test")
+        response.finish()
+
+    expected, _, _ = decode_response(
+        chunk, "google/gemini-2.5-flash", include_thoughts=include_thoughts
+    )
+    assert response.content == expected.content

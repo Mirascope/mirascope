@@ -228,9 +228,9 @@ class _GoogleChunkProcessor:
                 if self.include_thoughts:
                     yield ThoughtEndChunk()
                 self.current_content_type = None
-            elif (
-                self.current_content_type == "text" and not part.text
-            ):  # pragma: no cover
+            elif self.current_content_type == "text" and (
+                part.thought or not part.text
+            ):
                 yield TextEndChunk()
                 self.current_content_type = None
             elif (
