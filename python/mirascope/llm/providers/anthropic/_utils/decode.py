@@ -3,6 +3,7 @@
 import json
 from typing import Any, TypeAlias, cast
 
+import jiter
 from anthropic import types as anthropic_types
 from anthropic.lib.streaming import AsyncMessageStreamManager, MessageStreamManager
 from anthropic.types.beta import BetaMessageDeltaUsage, BetaUsage
@@ -90,6 +91,21 @@ def extract_tool_usage(
         )
 
     return tools if tools else None
+
+
+def parse_tool_input(partial_json: str) -> dict[str, Any]:
+    """Parse the streamed JSON input of a tool use block.
+
+    When the response stops at `max_tokens` in the middle of a tool call, the
+    stream still closes the block, but its JSON is cut off. Parse what arrived,
+    as the Anthropic SDK does when it accumulates a streamed message, instead of
+    failing the whole stream.
+    """
+    if not partial_json:
+        return {}
+    return cast(
+        dict[str, Any], jiter.from_json(partial_json.encode(), partial_mode=True)
+    )
 
 
 def decode_usage(
@@ -302,10 +318,8 @@ class _AnthropicChunkProcessor:
                     raise RuntimeError(
                         f"Block type mismatch: stored {self.current_block_param['type']}, expected tool_use"
                     )
-                self.current_block_param["input"] = (
-                    json.loads(self.accumulated_tool_json)
-                    if self.accumulated_tool_json
-                    else {}
+                self.current_block_param["input"] = parse_tool_input(
+                    self.accumulated_tool_json
                 )
                 yield ToolCallEndChunk(id=self.current_block_param["id"])
             elif block_type == "thinking":
@@ -319,11 +333,7 @@ class _AnthropicChunkProcessor:
                     raise RuntimeError(
                         f"Block type mismatch: stored {block['type']}, expected server_tool_use"
                     )
-                block["input"] = (
-                    json.loads(self.accumulated_tool_json)
-                    if self.accumulated_tool_json
-                    else {}
-                )
+                block["input"] = parse_tool_input(self.accumulated_tool_json)
             elif block_type == "web_search_tool_result":
                 pass  # Results arrive whole in content_block_start
             else:
