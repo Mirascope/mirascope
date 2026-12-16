@@ -97,7 +97,7 @@
     "dotenv": "^17.2.3",
     "esbuild": "^0.28.2",
     "jiti": "^2.4.2",
-    "openai": "^6.16.0",
+    "openai": "^7.74.0",
     "otel-api-types": "npm:@opentelemetry/api@1.9.0",
     "oxfmt": "^0.27.0",
     "oxlint": "^1.42.0",
