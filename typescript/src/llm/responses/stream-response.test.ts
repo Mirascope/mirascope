@@ -743,6 +743,53 @@ describe("StreamResponse", () => {
       expect(outputs[0]?.result).toBe("no args result");
     });
 
+    it("defaults whitespace-only args to {}", async () => {
+      const noArgsFn = vi.fn(() => "no args result");
+      const noArgsTool = defineTool({
+        name: "no_args",
+        description: "Tool with no args",
+        tool: noArgsFn,
+        __schema: {
+          type: "object",
+          properties: {},
+          required: [],
+          additionalProperties: false,
+        },
+      });
+
+      const chunks: StreamResponseChunk[] = [
+        {
+          type: "tool_call_start_chunk",
+          contentType: "tool_call",
+          id: "call-1",
+          name: "no_args",
+        },
+        {
+          type: "tool_call_chunk",
+          contentType: "tool_call",
+          id: "call-1",
+          delta: " \n",
+        },
+        { type: "tool_call_end_chunk", contentType: "tool_call", id: "call-1" },
+      ];
+
+      const response = new StreamResponse({
+        providerId: "openai",
+        modelId: "openai/gpt-4o",
+        providerModelName: "gpt-4o",
+        params: {},
+        inputMessages: [],
+        chunkIterator: arrayToAsyncIterator(chunks),
+        tools: [noArgsTool],
+      });
+
+      await response.consume();
+      expect(response.toolCalls[0]?.args).toBe("{}");
+
+      const outputs = await response.executeTools();
+      expect(outputs[0]?.result).toBe("no args result");
+    });
+
     it("throws error for tool_call_end_chunk with unknown id", async () => {
       const chunks: StreamResponseChunk[] = [
         {

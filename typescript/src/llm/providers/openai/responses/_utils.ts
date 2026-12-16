@@ -603,7 +603,8 @@ function decodeContent(
         type: "tool_call",
         id: item.call_id,
         name: item.name,
-        args: item.arguments,
+        // Some servers send "" for a call with no arguments
+        args: item.arguments.trim() ? item.arguments : "{}",
       };
       parts.push(toolCall);
       /* v8 ignore stop */

@@ -406,6 +406,40 @@ describe("raw message round-tripping", () => {
     expect(rawMessage[0]).toHaveProperty("content");
   });
 
+  it("decodeResponse normalizes blank function call arguments to {}", () => {
+    const response = {
+      ...mockOpenAIResponse,
+      output: [
+        {
+          type: "function_call",
+          id: "fc_1",
+          call_id: "call_empty",
+          name: "ping",
+          arguments: "",
+          status: "completed",
+        },
+        {
+          type: "function_call",
+          id: "fc_2",
+          call_id: "call_whitespace",
+          name: "ping",
+          arguments: " \n",
+          status: "completed",
+        },
+      ],
+    } as OpenAIResponse;
+
+    const { assistantMessage } = decodeResponse(
+      response,
+      "openai/gpt-4o:responses",
+    );
+
+    expect(assistantMessage.content).toEqual([
+      { type: "tool_call", id: "call_empty", name: "ping", args: "{}" },
+      { type: "tool_call", id: "call_whitespace", name: "ping", args: "{}" },
+    ]);
+  });
+
   it("decodeResponse sets providerModelName with :responses suffix", () => {
     const { assistantMessage } = decodeResponse(
       mockOpenAIResponse,
