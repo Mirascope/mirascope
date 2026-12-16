@@ -37,6 +37,13 @@ if TYPE_CHECKING:
 
 UNKNOWN_TOOL_ID = "google_unknown_tool_id"
 
+# Gemini rejects function calls without a thought signature. Tool calls that we
+# rebuild from message content (e.g. from another provider, or a history saved
+# without the raw Google message) have no real signature, so we send the dummy
+# value Google documents for skipping signature validation.
+# See https://ai.google.dev/gemini-api/docs/thought-signatures
+SKIP_THOUGHT_SIGNATURE_VALIDATOR = b"skip_thought_signature_validator"
+
 # Thinking level to a float multiplier % of max tokens (for 2.5 models using budget)
 THINKING_LEVEL_TO_BUDGET_MULTIPLIER: dict[ThinkingLevel, float] = {
     "none": 0,
@@ -252,7 +259,8 @@ def _encode_content(
                             else {}
                         ),
                         id=part.id if part.id != UNKNOWN_TOOL_ID else None,
-                    )
+                    ),
+                    thought_signature=SKIP_THOUGHT_SIGNATURE_VALIDATOR,
                 )
             )
         elif part.type == "tool_output":

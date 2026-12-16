@@ -17,19 +17,19 @@ test_snapshot = snapshot(
             "params": {"thinking": {"level": "none"}},
             "finish_reason": None,
             "usage": {
-                "input_tokens": 122,
-                "output_tokens": 32,
+                "input_tokens": 131,
+                "output_tokens": 38,
                 "cache_read_tokens": 0,
                 "cache_write_tokens": 0,
                 "reasoning_tokens": 0,
                 "provider_tool_usage": None,
                 "raw": """\
-cache_tokens_details=None cached_content_token_count=None candidates_token_count=32 candidates_tokens_details=None prompt_token_count=122 prompt_tokens_details=[ModalityTokenCount(
+cache_tokens_details=None cached_content_token_count=None candidates_token_count=38 candidates_tokens_details=None prompt_token_count=131 prompt_tokens_details=[ModalityTokenCount(
   modality=<MediaModality.TEXT: 'TEXT'>,
-  token_count=122
-)] thoughts_token_count=None tool_use_prompt_token_count=None tool_use_prompt_tokens_details=None total_token_count=154 traffic_type=None\
+  token_count=131
+)] thoughts_token_count=None tool_use_prompt_token_count=None tool_use_prompt_tokens_details=None total_token_count=169 traffic_type=None\
 """,
-                "total_tokens": 154,
+                "total_tokens": 169,
             },
             "messages": [
                 UserMessage(content=[Text(text="What is the 100th fibonacci number?")]),
@@ -79,7 +79,7 @@ cache_tokens_details=None cached_content_token_count=None candidates_token_count
                 AssistantMessage(
                     content=[
                         Text(
-                            text="The 100th Fibonacci number is 218922995834555169026."
+                            text="The 100th Fibonacci number is **218,922,995,834,555,169,026**."
                         )
                     ],
                     provider_id="google",
@@ -95,9 +95,9 @@ cache_tokens_details=None cached_content_token_count=None candidates_token_count
                                 "function_call": None,
                                 "function_response": None,
                                 "inline_data": None,
-                                "text": "The 100th Fibonacci number is 218922995834555169026.",
+                                "text": "The 100th Fibonacci number is **218,922,995,834,555,169,026**.",
                                 "thought": None,
-                                "thought_signature": None,
+                                "thought_signature": b"\x12\xa4\x01\n\xa1\x01\x01X\xd5\x07{\x98\xd4M\xe0\x05{\xba'\x93\x90pq\xa3\xb1\xe8T\xea\xf9\xa4\xe9\xb0\x9b\x9d\xedf\x15F\x13\xf5X\x0b\x88\x98\x1fN\x99\xc8\xef\xba\xd5\xc2\xfd\xfcy\xf5.'\x8b\xee\xb0\xa2]C\x90\xebQt\x90\x1aO\xc5\xf6w\xfb:\x9c\x9c\xf6\xb4{\xc8\xb3\x98Z3\x08\xd8\xaf\xf3\x07\nfd/\x94\x87\xd2\x0f\x9f\xa1e\xdd\r}\xb8\xf1\n%+\x96ox\xdf\x9d\x88L\x85s\x0e\xa2\xa4\x90\x1ei\xf9\xe8\xaa\x86F#\x16\"\x8b^&(\xef\xaa\xab\xda^cg\x8c\x86!\x9f?\xc3h\xb3<\x93\xa6\x06#\xcc\x01~\xd0\xac\xb1\xbe\x80p\xf6",
                                 "video_metadata": None,
                             }
                         ],

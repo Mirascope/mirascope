@@ -123,13 +123,13 @@ interactions:
     body: '{"contents": [{"parts": [{"text": "What is the 100th fibonacci number?"}],
       "role": "user"}, {"parts": [{"text": "I''ll compute the 100th Fibonacci number
       for you."}, {"functionCall": {"id": "toolu_016feRCAQERKZe9apWg1fnsJ", "args":
-      {"n": 100}, "name": "compute_fib"}}], "role": "model"}, {"parts": [{"functionResponse":
-      {"id": "toolu_016feRCAQERKZe9apWg1fnsJ", "name": "compute_fib", "response":
-      {"output": "218922995834555169026"}}}], "role": "user"}], "tools": [{"functionDeclarations":
-      [{"description": "Compute the nth Fibonacci number (1-indexed).", "name": "compute_fib",
-      "parameters": {"properties": {"n": {"title": "N", "type": "INTEGER"}}, "required":
-      ["n"], "type": "OBJECT"}}]}], "generationConfig": {"thinkingConfig": {"thinking_budget":
-      0}}}'
+      {"n": 100}, "name": "compute_fib"}, "thoughtSignature": "c2tpcF90aG91Z2h0X3NpZ25hdHVyZV92YWxpZGF0b3I="}],
+      "role": "model"}, {"parts": [{"functionResponse": {"id": "toolu_016feRCAQERKZe9apWg1fnsJ",
+      "name": "compute_fib", "response": {"output": "218922995834555169026"}}}], "role":
+      "user"}], "tools": [{"functionDeclarations": [{"description": "Compute the nth
+      Fibonacci number (1-indexed).", "name": "compute_fib", "parameters": {"properties":
+      {"n": {"title": "N", "type": "INTEGER"}}, "required": ["n"], "type": "OBJECT"}}]}],
+      "generationConfig": {"thinkingConfig": {"thinking_budget": 0}}}'
     headers:
       accept:
       - '*/*'
@@ -138,15 +138,15 @@ interactions:
       connection:
       - keep-alive
       content-length:
-      - '753'
+      - '821'
       content-type:
       - application/json
       host:
       - generativelanguage.googleapis.com
       user-agent:
-      - google-genai-sdk/1.57.0 gl-python/3.10.16
+      - google-genai-sdk/1.60.0 gl-python/3.12.16
       x-goog-api-client:
-      - google-genai-sdk/1.57.0 gl-python/3.10.16
+      - google-genai-sdk/1.60.0 gl-python/3.12.16
       x-goog-api-key:
       - <filtered>
     method: POST
@@ -154,36 +154,42 @@ interactions:
   response:
     body:
       string: !!binary |
-        H4sIAAAAAAAC/2WQTW+DMAyG7/yKKOe2grRUsOs+pK6axjbUTpt6SIsLEZAwYqROiP++AKOlWw6J
-        Zb9+7Ty1RQg9cBmJiCNoekM+TYaQurvbmpIIEk1hSJlkwUu8aPtTj2IjQTi1TTRMgDi2jQl5EHsl
-        +eEgiKzyPZREaMIcz2fM911vvnBd11n6NlvO6MiqOce7yWWBUmXQuucqgmyQN4OAHoUUOnkFrpVs
-        ZW/hc0DPVSEjOJm0bQ0DOmtaaR7DEyA3KPj5w7QoVV5gqFKQt6rqUDiM9W4jdFeC+VBHhTy77nUX
-        k3/G+s6MFdmY6Qi3+SXPBH53PO/fQzoigX/2Glh07876pdKD2kCpRU8khtwwmrKZOz1mXCedJS1B
-        F0pqWEWtRq83MYdq+7hap1+ogyJgH+mLR63G+gEC2Pe+NwIAAA==
+        H4sIAAAAAAAC/2WSS3ObMBSF9/4VDEuXJMYEDJ3pIn4GO8Qmxo5ppwsBAoRBYEmQh8f/vQLXCWlZ
+        MJp7j+6RPp1jRxBEH+AABYBBKn4XfvGKIBybf93LMYOY8calxIsFIOxTe/6OrTWXMPhabxKdGApy
+        r8diYYq8HAPfRwIuMw8SAVGh2+3LumT0+5JhqJKu3EqqqkqyZki9vtbtXovSP1PjvIxitkYRBqwk
+        sHaYHOzh6DAZ3m2T7VApXXmiRMNdqc3Vpe3fzxIK441WZXvNG3kYytl04zrGNnpA8yh0CmwOBmT7
+        Uik6DDfl/LYq6WIe2OqYbHZre7a/mRo4HCyLN98gT4O3h6X7nFhmf3HzPnwpsp+jb5vYMFdYm6aK
+        LRvlarKYr8tnT0lC7MZWvLOW+WFt32dY1RaH2ROyns2cwTlKqsOhArvsESemG+P3mzF4sPS95s5M
+        /WUYshGlnnbnr9wfYgvB6WP9+5OMSPK0IZHlAUwv8tNFIIYIIxo/QUBzXMvWznL1AVZEOICvvNzr
+        XAya0WJJQQQtyAAPBvh4frEgeVYwJ99DPMrLJhiyIp+ntYL0RaDof/ssZyD9upc/9X+D6ZjborSd
+        sFb4+C1Bithbk67JzmllhBt8PdeFRaeFTKSQVMiHDoKknkEZPzUgQQ2ugXbmuIWEojOwCGYc4ZVy
+        rV6FKaDxFbeHja1IIC1yTKEZ1MLxJkJgkLCZWeqvgbmqiIc12xI7p84fIa407mkDAAA=
     headers:
-      Alt-Svc:
+      alt-svc:
       - h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
-      Content-Encoding:
+      content-encoding:
       - gzip
-      Content-Type:
+      content-type:
       - application/json; charset=UTF-8
-      Date:
-      - Fri, 09 Jan 2026 06:52:32 GMT
-      Server:
+      date:
+      - Wed, 16 Dec 2026 08:13:01 GMT
+      server:
       - scaffolding on HTTPServer2
-      Server-Timing:
-      - gfet4t7; dur=549
-      Transfer-Encoding:
+      server-timing:
+      - gfet4t7; dur=637
+      transfer-encoding:
       - chunked
-      Vary:
+      vary:
       - Origin
       - X-Origin
       - Referer
-      X-Content-Type-Options:
+      x-content-type-options:
       - nosniff
-      X-Frame-Options:
+      x-frame-options:
       - SAMEORIGIN
-      X-XSS-Protection:
+      x-gemini-service-tier:
+      - standard
+      x-xss-protection:
       - '0'
     status:
       code: 200
