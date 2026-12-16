@@ -82,11 +82,7 @@ class MCPClient:
                 raise MCPToolError(
                     message or f"MCP tool {mcp_tool.name!r} returned an error"
                 )
-            if (
-                not content
-                and not tool_result.isError
-                and tool_result.structuredContent is not None
-            ):
+            if not content and tool_result.structuredContent is not None:
                 content = [
                     TextContent(
                         type="text", text=json.dumps(tool_result.structuredContent)
