@@ -4,7 +4,7 @@
  * Uses the @traceloop/instrumentation-anthropic package.
  */
 
-import type { TracerProvider } from "@opentelemetry/api";
+import type { TracerProvider } from "otel-api-types";
 
 import {
   BaseInstrumentation,

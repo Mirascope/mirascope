@@ -13,8 +13,8 @@ import { user } from "@/llm/messages";
 import { OpenAIProvider, chooseApiMode } from "./provider";
 
 // Mock the OpenAI SDK
-vi.mock("openai", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("openai")>();
+vi.mock("@/optional-dependencies", async () => {
+  const actual = await import("openai");
   const mockCompletionsCreate = vi.fn();
   const mockResponsesCreate = vi.fn();
 
@@ -48,8 +48,10 @@ vi.mock("openai", async (importOriginal) => {
   });
 
   return {
-    ...actual,
-    default: MockOpenAI,
+    openai: () => ({
+      ...actual,
+      default: MockOpenAI,
+    }),
   };
 });
 

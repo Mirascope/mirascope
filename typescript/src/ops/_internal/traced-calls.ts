@@ -5,11 +5,9 @@
  * OpenTelemetry tracing instrumentation.
  */
 
-import { context as otelContext, trace as otelTrace } from "@opentelemetry/api";
-
 import type { BaseOpsOptions } from "@/ops/_internal/types";
 
-import { Span } from "@/ops/_internal/spans";
+import { Span, withActiveSpan } from "@/ops/_internal/spans";
 import { createTrace, type Trace } from "@/ops/_internal/traced-functions";
 import { jsonStringify, toJsonable } from "@/ops/_internal/utils";
 import { isCallLike, type CallLike } from "@/ops/_internal/versioned-calls";
@@ -137,11 +135,7 @@ export function traceCall<CallT extends CallLike>(
     const otelSpan = span.otelSpan;
     /* v8 ignore start - ternary branch with no-tracer case difficult to test */
     const runInContext = otelSpan
-      ? () =>
-          otelContext.with(
-            otelTrace.setSpan(otelContext.active(), otelSpan),
-            execute,
-          )
+      ? () => withActiveSpan(otelSpan, execute)
       : execute;
     /* v8 ignore end */
 
@@ -171,11 +165,7 @@ export function traceCall<CallT extends CallLike>(
     const otelSpan = span.otelSpan;
     /* v8 ignore start - ternary branch with no-tracer case difficult to test */
     const runInContext = otelSpan
-      ? () =>
-          otelContext.with(
-            otelTrace.setSpan(otelContext.active(), otelSpan),
-            execute,
-          )
+      ? () => withActiveSpan(otelSpan, execute)
       : execute;
     /* v8 ignore end */
 
@@ -205,11 +195,7 @@ export function traceCall<CallT extends CallLike>(
     const otelSpan = span.otelSpan;
     /* v8 ignore start - ternary branch with no-tracer case difficult to test */
     const runInContext = otelSpan
-      ? () =>
-          otelContext.with(
-            otelTrace.setSpan(otelContext.active(), otelSpan),
-            execute,
-          )
+      ? () => withActiveSpan(otelSpan, execute)
       : execute;
     /* v8 ignore end */
 
@@ -241,11 +227,7 @@ export function traceCall<CallT extends CallLike>(
     const otelSpan = span.otelSpan;
     /* v8 ignore start - ternary branch with no-tracer case difficult to test */
     const runInContext = otelSpan
-      ? () =>
-          otelContext.with(
-            otelTrace.setSpan(otelContext.active(), otelSpan),
-            execute,
-          )
+      ? () => withActiveSpan(otelSpan, execute)
       : execute;
     /* v8 ignore end */
 

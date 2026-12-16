@@ -5,7 +5,7 @@
  * additional features like extended thinking and structured outputs.
  */
 
-import Anthropic from "@anthropic-ai/sdk";
+import type Anthropic from "@anthropic-ai/sdk";
 
 import type { Context } from "@/llm/context";
 import type { Format } from "@/llm/formatting";
@@ -15,7 +15,7 @@ import type { AnthropicModelId } from "@/llm/providers/anthropic/model-id";
 import type { Tools, ContextTools } from "@/llm/tools";
 
 import { getIncludeThoughts } from "@/llm/providers/_utils";
-import { ANTHROPIC_ERROR_MAP } from "@/llm/providers/anthropic/_utils";
+import { anthropicErrorMap } from "@/llm/providers/anthropic/_utils";
 import { betaDecodeResponse } from "@/llm/providers/anthropic/beta-decode";
 import { decodeBetaStream } from "@/llm/providers/anthropic/beta-decode-stream";
 import { buildBetaRequestParams } from "@/llm/providers/anthropic/beta-encode";
@@ -25,6 +25,7 @@ import { Response } from "@/llm/responses";
 import { ContextResponse } from "@/llm/responses/context-response";
 import { ContextStreamResponse } from "@/llm/responses/context-stream-response";
 import { StreamResponse } from "@/llm/responses/stream-response";
+import { anthropic } from "@/optional-dependencies";
 
 /**
  * Provider for the Anthropic Beta API.
@@ -45,7 +46,7 @@ import { StreamResponse } from "@/llm/responses/stream-response";
  */
 export class AnthropicBetaProvider extends BaseProvider {
   readonly id = "anthropic-beta" as const;
-  protected readonly errorMap = ANTHROPIC_ERROR_MAP;
+  protected readonly errorMap = anthropicErrorMap();
 
   private readonly client: Anthropic;
 
@@ -58,6 +59,7 @@ export class AnthropicBetaProvider extends BaseProvider {
    */
   constructor(init: { apiKey?: string; baseURL?: string } = {}) {
     super();
+    const Anthropic = anthropic().default;
     this.client = new Anthropic({
       apiKey: init.apiKey,
       baseURL: init.baseURL,

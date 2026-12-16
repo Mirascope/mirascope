@@ -7,12 +7,11 @@
  * This unified API matches Python's @ops.version decorator pattern.
  */
 
-import { context as otelContext, trace as otelTrace } from "@opentelemetry/api";
 import { createHash } from "node:crypto";
 
 import type { VersionOptions } from "@/ops/_internal/types";
 
-import { Span } from "@/ops/_internal/spans";
+import { Span, withActiveSpan } from "@/ops/_internal/spans";
 import { createTracedSpan, recordResult } from "@/ops/_internal/tracing";
 import {
   versionCall,
@@ -259,11 +258,7 @@ export function version<Args extends unknown[], R, CallT extends CallLike>(
     const otelSpan = span.otelSpan;
     /* v8 ignore start - ternary branch with no-tracer case difficult to test */
     const runInContext = otelSpan
-      ? () =>
-          otelContext.with(
-            otelTrace.setSpan(otelContext.active(), otelSpan),
-            execute,
-          )
+      ? () => withActiveSpan(otelSpan, execute)
       : execute;
     /* v8 ignore end */
 
@@ -293,11 +288,7 @@ export function version<Args extends unknown[], R, CallT extends CallLike>(
     const otelSpan = span.otelSpan;
     /* v8 ignore start - ternary branch with no-tracer case difficult to test */
     const runInContext = otelSpan
-      ? () =>
-          otelContext.with(
-            otelTrace.setSpan(otelContext.active(), otelSpan),
-            execute,
-          )
+      ? () => withActiveSpan(otelSpan, execute)
       : execute;
     /* v8 ignore end */
 

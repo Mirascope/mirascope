@@ -4,7 +4,7 @@
  * Provides a singleton pattern for managing provider SDK instrumentation lifecycle.
  */
 
-import type { TracerProvider } from "@opentelemetry/api";
+import type { TracerProvider } from "otel-api-types";
 
 /**
  * Content capture mode for provider instrumentation.

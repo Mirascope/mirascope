@@ -5,12 +5,11 @@
  * closure-based versioning and tracing instrumentation.
  */
 
-import { context as otelContext, trace as otelTrace } from "@opentelemetry/api";
 import { createHash } from "node:crypto";
 
 import type { VersionOptions } from "@/ops/_internal/types";
 
-import { Span } from "@/ops/_internal/spans";
+import { Span, withActiveSpan } from "@/ops/_internal/spans";
 import { createTracedCallSpan } from "@/ops/_internal/traced-calls";
 import { jsonStringify } from "@/ops/_internal/utils";
 import {
@@ -242,11 +241,7 @@ export function versionCall<CallT extends CallLike>(
     const otelSpan = span.otelSpan;
     /* v8 ignore start */
     const runInContext = otelSpan
-      ? () =>
-          otelContext.with(
-            otelTrace.setSpan(otelContext.active(), otelSpan),
-            execute,
-          )
+      ? () => withActiveSpan(otelSpan, execute)
       : execute;
     /* v8 ignore end */
 
@@ -278,11 +273,7 @@ export function versionCall<CallT extends CallLike>(
     const otelSpan = span.otelSpan;
     /* v8 ignore start */
     const runInContext = otelSpan
-      ? () =>
-          otelContext.with(
-            otelTrace.setSpan(otelContext.active(), otelSpan),
-            execute,
-          )
+      ? () => withActiveSpan(otelSpan, execute)
       : execute;
     /* v8 ignore end */
 
@@ -312,11 +303,7 @@ export function versionCall<CallT extends CallLike>(
     const otelSpan = span.otelSpan;
     /* v8 ignore start */
     const runInContext = otelSpan
-      ? () =>
-          otelContext.with(
-            otelTrace.setSpan(otelContext.active(), otelSpan),
-            execute,
-          )
+      ? () => withActiveSpan(otelSpan, execute)
       : execute;
     /* v8 ignore end */
 
@@ -348,11 +335,7 @@ export function versionCall<CallT extends CallLike>(
     const otelSpan = span.otelSpan;
     /* v8 ignore start */
     const runInContext = otelSpan
-      ? () =>
-          otelContext.with(
-            otelTrace.setSpan(otelContext.active(), otelSpan),
-            execute,
-          )
+      ? () => withActiveSpan(otelSpan, execute)
       : execute;
     /* v8 ignore end */
 

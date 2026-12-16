@@ -5,8 +5,6 @@
  * matching the Python implementation pattern.
  */
 
-import { context as otelContext, trace as otelTrace } from "@opentelemetry/api";
-
 import type { Context } from "@/llm/context";
 import type { UserContent } from "@/llm/messages";
 import type { RootResponse } from "@/llm/responses/root-response";
@@ -15,7 +13,7 @@ import { ContextResponse } from "@/llm/responses/context-response";
 import { ContextStreamResponse } from "@/llm/responses/context-stream-response";
 import { Response } from "@/llm/responses/response";
 import { StreamResponse } from "@/llm/responses/stream-response";
-import { Span } from "@/ops/_internal/spans";
+import { Span, withActiveSpan } from "@/ops/_internal/spans";
 import { jsonStringify } from "@/ops/_internal/utils";
 
 // =============================================================================
@@ -113,12 +111,7 @@ async function _instrumentedResponseResume<F>(
   };
 
   // Run within the span's context so child spans are properly linked
-  return otelSpan
-    ? otelContext.with(
-        otelTrace.setSpan(otelContext.active(), otelSpan),
-        execute,
-      )
-    : execute();
+  return otelSpan ? withActiveSpan(otelSpan, execute) : execute();
 }
 /* v8 ignore end */
 
@@ -185,12 +178,7 @@ async function _instrumentedStreamResponseResume<F>(
   };
 
   // Run within the span's context so child spans are properly linked
-  return otelSpan
-    ? otelContext.with(
-        otelTrace.setSpan(otelContext.active(), otelSpan),
-        execute,
-      )
-    : execute();
+  return otelSpan ? withActiveSpan(otelSpan, execute) : execute();
 }
 /* v8 ignore end */
 
@@ -262,12 +250,7 @@ async function _instrumentedContextResponseResume<DepsT, F>(
   };
 
   // Run within the span's context so child spans are properly linked
-  return otelSpan
-    ? otelContext.with(
-        otelTrace.setSpan(otelContext.active(), otelSpan),
-        execute,
-      )
-    : execute();
+  return otelSpan ? withActiveSpan(otelSpan, execute) : execute();
 }
 /* v8 ignore end */
 
@@ -339,12 +322,7 @@ async function _instrumentedContextStreamResponseResume<DepsT, F>(
   };
 
   // Run within the span's context so child spans are properly linked
-  return otelSpan
-    ? otelContext.with(
-        otelTrace.setSpan(otelContext.active(), otelSpan),
-        execute,
-      )
-    : execute();
+  return otelSpan ? withActiveSpan(otelSpan, execute) : execute();
 }
 /* v8 ignore end */
 
