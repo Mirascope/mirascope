@@ -62,9 +62,9 @@ from ...model_info import (
 if TYPE_CHECKING:
     from .....models import Params, ThinkingLevel
 
-# Thinking level to a float multiplier % of max tokens
+# Thinking level to OpenAI reasoning effort. The "default" level is intentionally
+# absent: it means "use the provider's default", which differs by model.
 THINKING_LEVEL_TO_EFFORT: dict[ThinkingLevel, ReasoningEffort] = {
-    "default": "medium",
     "none": "none",
     "minimal": "minimal",
     "low": "low",
@@ -319,22 +319,29 @@ def _create_strict_response_format(
 def _compute_reasoning(
     level: ThinkingLevel,
     include_thoughts: bool,
-) -> Reasoning:
+) -> Reasoning | None:
     """Compute the OpenAI `Reasoning` config based on ThinkingConfig.
+
+    The "default" level leaves `effort` unset so OpenAI applies its own default for
+    the model.
 
     Args:
         level: The thinking level
         include_thoughts: Whether to include summary (True/False for auto)
 
     Returns:
-        OpenAI Reasoning configuration
+        OpenAI Reasoning configuration, or None if nothing needs to be sent
     """
-    reasoning: Reasoning = {"effort": THINKING_LEVEL_TO_EFFORT.get(level) or "medium"}
+    reasoning: Reasoning = {}
+
+    effort = THINKING_LEVEL_TO_EFFORT.get(level)
+    if effort is not None:
+        reasoning["effort"] = effort
 
     if include_thoughts:
         reasoning["summary"] = "auto"
 
-    return reasoning
+    return reasoning or None
 
 
 def encode_request(
@@ -391,7 +398,9 @@ def encode_request(
                 # This ensures new reasoning models work immediately without code updates
                 level = thinking_config.get("level")
                 include_thoughts = thinking_config.get("include_thoughts", False)
-                kwargs["reasoning"] = _compute_reasoning(level, include_thoughts)
+                reasoning = _compute_reasoning(level, include_thoughts)
+                if reasoning is not None:
+                    kwargs["reasoning"] = reasoning
 
             # Handle encode_thoughts_as_text from ThinkingConfig
             if thinking_config.get("encode_thoughts_as_text"):

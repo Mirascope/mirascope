@@ -392,6 +392,38 @@ def test_non_reasoning_model_keeps_sampling_params() -> None:
     assert kwargs.get("top_p") == 0.9
 
 
+def _encode_with_thinking(thinking: llm.ThinkingConfig) -> Any:  # noqa: ANN401
+    _, _, kwargs = encode_request(
+        model_id="openai/gpt-5",
+        messages=[llm.messages.user("Hello")],
+        format=None,
+        tools=Toolkit(None),
+        params={"thinking": thinking},
+    )
+    return kwargs
+
+
+def test_default_thinking_level_leaves_reasoning_unset() -> None:
+    """`default` means use the provider's default, so no effort is sent."""
+    kwargs = _encode_with_thinking({"level": "default"})
+
+    assert "reasoning" not in kwargs
+
+
+def test_default_thinking_level_with_include_thoughts_sends_only_summary() -> None:
+    kwargs = _encode_with_thinking({"level": "default", "include_thoughts": True})
+
+    assert kwargs["reasoning"] == {"summary": "auto"}
+
+
+def test_explicit_thinking_level_sends_effort() -> None:
+    kwargs = _encode_with_thinking({"level": "high"})
+    assert kwargs["reasoning"] == {"effort": "high"}
+
+    kwargs = _encode_with_thinking({"level": "none", "include_thoughts": True})
+    assert kwargs["reasoning"] == {"effort": "none", "summary": "auto"}
+
+
 T = TypeVar("T")
 
 
