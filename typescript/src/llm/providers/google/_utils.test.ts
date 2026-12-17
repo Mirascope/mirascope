@@ -573,6 +573,44 @@ describe("raw message round-tripping", () => {
     });
   });
 
+  it("encodeMessages sends a thought signature on rebuilt tool calls", () => {
+    // A tool call from another provider (or a saved history) has no Gemini
+    // thought signature, which Gemini rejects with a 400.
+    const assistantMsg: AssistantMessage = {
+      role: "assistant",
+      content: [
+        {
+          type: "tool_call",
+          id: "call_1",
+          name: "get_weather",
+          args: '{"city": "Paris"}',
+        },
+      ],
+      name: null,
+      providerId: "openai",
+      modelId: "openai/gpt-4o-mini",
+      providerModelName: "gpt-4o-mini",
+      rawMessage: null,
+    };
+
+    const messages = [user("What's the weather in Paris?"), assistantMsg];
+    const { contents } = encodeMessages(messages, "google/gemini-2.5-flash");
+
+    expect(contents[1]).toEqual({
+      role: "model",
+      parts: [
+        {
+          functionCall: {
+            id: "call_1",
+            name: "get_weather",
+            args: { city: "Paris" },
+          },
+          thoughtSignature: "c2tpcF90aG91Z2h0X3NpZ25hdHVyZV92YWxpZGF0b3I=",
+        },
+      ],
+    });
+  });
+
   it("encodeMessages reuses rawMessage without structure validation", () => {
     // Create an assistant message with non-standard rawMessage
     const assistantMsg: AssistantMessage = {

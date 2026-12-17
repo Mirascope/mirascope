@@ -61,6 +61,18 @@ import { google } from "@/optional-dependencies";
 const UNKNOWN_TOOL_ID = "google_unknown_tool_id";
 
 /**
+ * Gemini rejects function calls without a thought signature. Tool calls that we
+ * rebuild from message content (e.g. from another provider or model, or a history
+ * saved without the raw Google message) have no real signature, so we send the
+ * dummy value Google documents for skipping signature validation (base64 encoded,
+ * as the API expects bytes).
+ * See https://ai.google.dev/gemini-api/docs/thought-signatures
+ */
+export const SKIP_THOUGHT_SIGNATURE_VALIDATOR = uint8ArrayToBase64(
+  new TextEncoder().encode("skip_thought_signature_validator"),
+);
+
+/**
  * Error mapping from Google SDK exceptions to Mirascope error types.
  * Google SDK uses a single ApiError class with status codes.
  */
@@ -205,6 +217,7 @@ function processContentParts(
             name: part.name,
             args: JSON.parse(part.args) as Record<string, unknown>,
           },
+          thoughtSignature: SKIP_THOUGHT_SIGNATURE_VALIDATOR,
         });
         break;
 
