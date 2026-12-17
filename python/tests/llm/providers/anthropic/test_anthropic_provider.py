@@ -218,6 +218,23 @@ def test_param_processing_thinking_by_level() -> None:
     )
 
 
+def test_decode_usage_reads_thinking_tokens() -> None:
+    """reasoning_tokens comes from output_tokens_details.thinking_tokens."""
+    usage = anthropic_types.Usage.model_validate(
+        {
+            "input_tokens": 2000,
+            "output_tokens": 10000,
+            "output_tokens_details": {"thinking_tokens": 8000},
+        }
+    )
+    decoded = decode.decode_usage(usage)
+    assert decoded.output_tokens == 10000
+    assert decoded.reasoning_tokens == 8000
+
+    no_details = anthropic_types.Usage(input_tokens=2000, output_tokens=10000)
+    assert decode.decode_usage(no_details).reasoning_tokens == 0
+
+
 def test_decode_stream_usage_includes_cache_tokens() -> None:
     """Streamed input_tokens include cache tokens, matching decode_response."""
     stream_manager = MagicMock()
