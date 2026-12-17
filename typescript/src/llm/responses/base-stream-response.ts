@@ -682,8 +682,8 @@ export class BaseStreamResponse<F = unknown> extends RootResponse<F> {
           `Received tool_call_end_chunk for unknown tool call ID: ${chunk.id}`,
         );
       }
-      // Default empty args to empty object (matches Python behavior)
-      if (!toolCall.args) {
+      // Default blank args to empty object (matches Python behavior)
+      if (!toolCall.args.trim()) {
         toolCall.args = "{}";
       }
       this._content.push(toolCall);

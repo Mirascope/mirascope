@@ -750,7 +750,8 @@ function decodeContent(
           type: "tool_call",
           id: tc.id,
           name: tc.function.name,
-          args: tc.function.arguments,
+          // Some servers send "" for a call with no arguments
+          args: tc.function.arguments.trim() ? tc.function.arguments : "{}",
         };
         parts.push(toolCall);
       }
