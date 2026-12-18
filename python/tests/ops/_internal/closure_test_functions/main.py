@@ -23,6 +23,7 @@ from mirascope.ops._internal.closure import Closure
 
 from . import other, other as oth
 from .other import (
+    AsyncFnInsideClass,
     FnInsideClass,
     ImportedClass,
     ImportedClass as IC,
@@ -517,3 +518,22 @@ def multi_decorator_with_version_fn() -> str:
 @test_decorator("test_param")
 def version_first_multi_decorator_fn() -> str:
     return "Hello, world!"
+
+
+async_shared_config = "prod"
+async_shadow_var = "global_shadow"
+
+
+async def unrelated_async_local_assign() -> str:
+    async_shared_config = "leaked_local"
+    return async_shared_config
+
+
+@other.async_passthrough_decorator
+async def async_closure_fn(async_shadow_var: str) -> str:
+    result = await other.imported_async_fn()
+    return f"{async_shared_config}:{async_shadow_var}:{result}"
+
+
+async def async_fn_inside_class_fn() -> str:
+    return await AsyncFnInsideClass().run()
