@@ -162,6 +162,8 @@ export class BaseStreamResponse<F = unknown> extends RootResponse<F> {
   >();
   /** Whether the iterator has been fully consumed */
   private _consumed = false;
+  /** Replayed readers must see a rejected source read, not a false EOF. */
+  private _sourceFailure: { error: unknown } | null = null;
   /** Whether we're currently processing a FORMAT_TOOL call (transforming to text) */
   private _formatToolId: string | null = null;
 
@@ -238,9 +240,16 @@ export class BaseStreamResponse<F = unknown> extends RootResponse<F> {
         yield this._chunks[cursor++]!;
         continue;
       }
+      if (this._sourceFailure !== null) throw this._sourceFailure.error;
       if (this._consumed) return;
 
-      const result = await this._chunkIterator.next();
+      let result: IteratorResult<StreamResponseChunk>;
+      try {
+        result = await this._chunkIterator.next();
+      } catch (error) {
+        this._sourceFailure = { error };
+        throw error;
+      }
       if (result.done) {
         this._consumed = true;
         return;
