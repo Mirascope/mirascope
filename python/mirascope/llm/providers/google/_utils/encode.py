@@ -332,6 +332,18 @@ def _has_schema_additional_properties(schema: object) -> bool:
     return False
 
 
+def _has_prefix_items(schema: object) -> bool:
+    """Whether a JSON Schema uses `prefixItems`, e.g. from a `tuple` field."""
+    if isinstance(schema, dict):
+        schema = cast(dict[str, object], schema)
+        if "prefixItems" in schema:
+            return True
+        return any(_has_prefix_items(v) for v in schema.values())
+    if isinstance(schema, list):
+        return any(_has_prefix_items(v) for v in cast(list[object], schema))
+    return False
+
+
 def _is_recursive_schema(schema: dict[str, Any]) -> bool:
     """Whether a JSON Schema has a `$defs` entry that refers to itself."""
     defs = schema.get("$defs")
@@ -380,7 +392,11 @@ def _convert_tool_to_function_declaration(
     # Google's `Schema` has no `additionalProperties` in the Gemini API, and a
     # self-referential model can't be inlined. Both work as plain JSON Schema,
     # which Google accepts as `parameters_json_schema`.
-    use_json_schema = _has_schema_additional_properties(schema_dict)
+    # `prefixItems` (tuples) is dropped by the same filter, so send those as JSON
+    # Schema too.
+    use_json_schema = _has_schema_additional_properties(
+        schema_dict
+    ) or _has_prefix_items(schema_dict)
     if defs and not use_json_schema:
         try:
             properties = _resolve_refs(properties, defs)

@@ -675,3 +675,43 @@ def test_encode_tool_output_json_serialization() -> None:
             }
         },
     ]
+
+
+def test_google_sends_tuple_tool_parameter_as_json_schema() -> None:
+    """Google's `Schema` has no `prefixItems`, so a `tuple` goes as JSON Schema."""
+
+    class Segment(BaseModel):
+        start: tuple[float, float]
+        end: tuple[float, float]
+
+    @llm.tool
+    def distance(segment: Segment) -> float:
+        """Distance between the two endpoints of a segment."""
+        return 0.0
+
+    _, _, kwargs = encode_request(
+        model_id="google/gemini-2.5-flash",
+        messages=[llm.messages.user("Use the tool")],
+        tools=Toolkit([distance]),
+        format=None,
+        params={},
+    )
+    config = genai_types.GenerateContentConfig.model_validate(kwargs.get("config", {}))
+    assert config.tools is not None
+    assert isinstance(config.tools[0], genai_types.Tool)
+    declarations = config.tools[0].function_declarations
+    assert declarations is not None
+    declaration = declarations[0]
+    assert declaration.parameters is None
+    schema = declaration.parameters_json_schema
+    assert isinstance(schema, dict)
+    segment = schema["$defs"]["Segment"]["properties"]
+    point = {
+        "maxItems": 2,
+        "minItems": 2,
+        "prefixItems": [{"type": "number"}, {"type": "number"}],
+        "title": "Start",
+        "type": "array",
+    }
+    assert segment["start"] == point
+    assert segment["end"] == {**point, "title": "End"}
