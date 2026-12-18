@@ -4,6 +4,8 @@ from collections.abc import Mapping, Sequence
 from typing import Protocol, TypeAlias
 from typing_extensions import TypeVar
 
+from pydantic import BaseModel
+
 
 class JsonableObject(Protocol):
     """Protocol for JSON-serializable objects.
@@ -25,6 +27,7 @@ Jsonable: TypeAlias = (
     | bool
     | Sequence["Jsonable"]
     | Mapping[str, "Jsonable"]
+    | BaseModel
     | JsonableObject
 )
 """Simple type alias for JSON-serializable types."""
