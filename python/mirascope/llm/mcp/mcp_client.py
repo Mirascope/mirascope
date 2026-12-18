@@ -22,6 +22,10 @@ from ..tools.tool_schema import ToolParameterSchema
 from ..types import Jsonable
 
 
+class MCPToolError(Exception):
+    """Raised when an MCP server reports a tool call as failed (`isError`)."""
+
+
 def _mcp_tool_parameters(mcp_tool: MCPTool) -> ToolParameterSchema:
     input_schema = mcp_tool.inputSchema
     parameters = ToolParameterSchema(
@@ -67,11 +71,18 @@ class MCPClient:
                 mcp_tool.name, kwargs
             )
             content = tool_result.content
-            if (
-                not content
-                and not tool_result.isError
-                and tool_result.structuredContent is not None
-            ):
+            if tool_result.isError:
+                # Surface the failure as a tool error, the way a Python tool that
+                # raises is reported, rather than as a successful result.
+                message = "\n".join(
+                    block.text for block in content if isinstance(block, TextContent)
+                )
+                if not message and tool_result.structuredContent is not None:
+                    message = json.dumps(tool_result.structuredContent)
+                raise MCPToolError(
+                    message or f"MCP tool {mcp_tool.name!r} returned an error"
+                )
+            if not content and tool_result.structuredContent is not None:
                 content = [
                     TextContent(
                         type="text", text=json.dumps(tool_result.structuredContent)
