@@ -285,18 +285,59 @@ class ToolSchema(Generic[ToolFnT]):
                     field_info = FieldInfo.from_annotation(param_type)
                     param_type = args[0]
 
+            is_variadic = param.kind in (
+                inspect.Parameter.VAR_POSITIONAL,
+                inspect.Parameter.VAR_KEYWORD,
+            )
+            if is_variadic:
+                # The annotation describes each collected value, so the wire
+                # format is an array for *args and an object for **kwargs.
+                # Constraints from Field(...) likewise apply per value.
+                element_type = param_type
+                if field_info is not None and field_info.metadata:
+                    element_type = Annotated[
+                        (param_type, *field_info.metadata)  # pyright: ignore[reportInvalidTypeForm]
+                    ]
+                param_type = (
+                    list[element_type]  # pyright: ignore[reportInvalidTypeForm]
+                    if param.kind is inspect.Parameter.VAR_POSITIONAL
+                    else dict[str, element_type]  # pyright: ignore[reportInvalidTypeForm]
+                )
+
             if field_info is not None:
                 # Keep schema metadata, but use the callable's parameter names and
                 # defaults rather than Field aliases, defaults or default factories.
+                if is_variadic:
+                    field_value = Field(
+                        default_factory=(
+                            list
+                            if param.kind is inspect.Parameter.VAR_POSITIONAL
+                            else dict
+                        ),
+                        alias=field_alias,
+                        description=field_info.description or docstring_description,
+                        title=field_info.title,
+                        examples=field_info.examples,
+                        json_schema_extra=field_info.json_schema_extra,
+                    )
+                else:
+                    field_value = Field(
+                        default=default,
+                        alias=field_alias,
+                        description=field_info.description or docstring_description,
+                        title=field_info.title,
+                        examples=field_info.examples,
+                        json_schema_extra=field_info.json_schema_extra,
+                    )
+                    field_value.metadata = list(field_info.metadata)
+            elif is_variadic:
                 field_value = Field(
-                    default=default,
+                    default_factory=(
+                        list if param.kind is inspect.Parameter.VAR_POSITIONAL else dict
+                    ),
                     alias=field_alias,
-                    description=field_info.description or docstring_description,
-                    title=field_info.title,
-                    examples=field_info.examples,
-                    json_schema_extra=field_info.json_schema_extra,
+                    description=docstring_description,
                 )
-                field_value.metadata = list(field_info.metadata)
             else:
                 if docstring_description or field_alias:
                     field_value = Field(
@@ -342,11 +383,18 @@ class ToolSchema(Generic[ToolFnT]):
     @cached_property
     def _argument_adapters(self) -> dict[str, TypeAdapter[Any]]:
         """Cache converters for annotated, LLM-provided parameters."""
-        return {
-            name: TypeAdapter(annotation)
-            for name, annotation in get_type_hints(self.fn, include_extras=True).items()
-            if name in self.parameters.properties
-        }
+        hints = get_type_hints(self.fn, include_extras=True)
+        adapters: dict[str, TypeAdapter[Any]] = {}
+        for param in inspect.signature(self.fn).parameters.values():
+            if param.name not in self.parameters.properties:
+                continue
+            annotation = hints.get(param.name, Any)
+            if param.kind is inspect.Parameter.VAR_POSITIONAL:
+                annotation = list[annotation]  # pyright: ignore[reportInvalidTypeForm]
+            elif param.kind is inspect.Parameter.VAR_KEYWORD:
+                annotation = dict[str, annotation]  # pyright: ignore[reportInvalidTypeForm]
+            adapters[param.name] = TypeAdapter(annotation)
+        return adapters
 
     @cached_property
     def _positional_only_parameters(self) -> tuple[inspect.Parameter, ...]:
@@ -371,21 +419,75 @@ class ToolSchema(Generic[ToolFnT]):
                     # JSON mode also supports dates and tuples in strict models.
                     kwargs[name] = adapter.validate_json(json.dumps(kwargs[name]))
 
-            parameters = self._positional_only_parameters
-            last_supplied = max(
-                (i for i, param in enumerate(parameters) if param.name in kwargs),
-                default=-1,
+            signature_parameters = [
+                param
+                for param in inspect.signature(self.fn).parameters.values()
+                if param.name in self.parameters.properties
+            ]
+            variadic_positional = next(
+                (
+                    param
+                    for param in signature_parameters
+                    if param.kind is inspect.Parameter.VAR_POSITIONAL
+                ),
+                None,
             )
-            # Fill earlier defaulted slots so later values keep their position.
-            for param in parameters[: last_supplied + 1]:
-                if param.name in kwargs:
-                    args.append(kwargs.pop(param.name))
-                elif param.default is inspect.Parameter.empty:
-                    raise TypeError(
-                        f"Missing required positional tool argument: {param.name!r}"
-                    )
-                else:
-                    args.append(param.default)
+            variadic_values: list[Any] = []
+            if variadic_positional is not None:
+                variadic_values = kwargs.pop(variadic_positional.name, [])
+
+            if variadic_values:
+                # Collected values can only be passed positionally, so the
+                # parameters before *args must be positional too. Passing
+                # them by keyword as well would bind them twice.
+                for param in signature_parameters:
+                    if param is variadic_positional:
+                        break
+                    if param.kind not in (
+                        inspect.Parameter.POSITIONAL_ONLY,
+                        inspect.Parameter.POSITIONAL_OR_KEYWORD,
+                    ):
+                        continue
+                    if param.name in kwargs:
+                        args.append(kwargs.pop(param.name))
+                    elif param.default is inspect.Parameter.empty:
+                        raise TypeError(
+                            f"Missing required positional tool argument: {param.name!r}"
+                        )
+                    else:
+                        args.append(param.default)
+                args.extend(variadic_values)
+            else:
+                parameters = self._positional_only_parameters
+                last_supplied = max(
+                    (i for i, param in enumerate(parameters) if param.name in kwargs),
+                    default=-1,
+                )
+                # Fill earlier defaulted slots so later values keep their position.
+                for param in parameters[: last_supplied + 1]:
+                    if param.name in kwargs:
+                        args.append(kwargs.pop(param.name))
+                    elif param.default is inspect.Parameter.empty:
+                        raise TypeError(
+                            f"Missing required positional tool argument: {param.name!r}"
+                        )
+                    else:
+                        args.append(param.default)
+
+            variadic_keyword = next(
+                (
+                    param
+                    for param in signature_parameters
+                    if param.kind is inspect.Parameter.VAR_KEYWORD
+                ),
+                None,
+            )
+            if variadic_keyword is not None:
+                collected = kwargs.pop(variadic_keyword.name, {})
+                for key, value in collected.items():
+                    if key in kwargs:
+                        raise TypeError(f"Multiple values for tool argument: {key!r}")
+                    kwargs[key] = value
 
         # Leave remaining omitted defaults and unexpected arguments to the callable.
         return args, kwargs
