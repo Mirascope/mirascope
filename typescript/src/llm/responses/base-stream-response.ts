@@ -45,6 +45,7 @@ import {
   type Stream,
 } from "@/llm/responses/streams";
 import { createUsage } from "@/llm/responses/usage";
+import { parsePartial } from "@/llm/responses/utils";
 
 /**
  * Arguments for constructing a BaseStreamResponse.
@@ -310,12 +311,28 @@ export class BaseStreamResponse<F = unknown> extends RootResponse<F> {
       throw new Error("structuredStream() is not supported for OutputParser");
     }
 
+    // The underlying response aggregates text for all readers. Rebuild the
+    // prefix from this iterator's own chunks so cached chunks don't see text
+    // that a different reader has already consumed.
+    let text = "";
+    let inText = false;
     for await (const chunk of this.chunkStream()) {
-      if (chunk.type === "text_chunk") {
-        const partial = this.parse({ partial: true });
-        if (partial !== null) {
-          yield partial as DeepPartial<F>;
-        }
+      if (chunk.type === "text_start_chunk") {
+        inText = true;
+      } else if (
+        chunk.type === "text_end_chunk" ||
+        chunk.type === "thought_start_chunk" ||
+        chunk.type === "thought_end_chunk"
+      ) {
+        inText = false;
+      } else if (chunk.type === "text_chunk") {
+        if (inText) text += chunk.delta;
+        const partial = parsePartial<DeepPartial<F>>(
+          text,
+          this.format.validator ?? undefined,
+          this.format.toolSchemaUnwrapKey ?? undefined,
+        );
+        if (partial !== null) yield partial;
       }
     }
   }
