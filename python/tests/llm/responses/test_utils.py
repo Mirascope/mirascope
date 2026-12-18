@@ -242,3 +242,86 @@ def test_parse_partial_json_with_aliased_field() -> None:
 
     result = parse_partial_json('{"title": "Dune", "authorName": "Frank', Book)
     assert cast(Book, result).model_dump() == {"title": "Dune", "author_name": "Frank"}
+
+
+def test_extract_json_bare_with_embedded_markdown_code_block() -> None:
+    """Ignore ```json fences inside JSON string values when extracting bare JSON."""
+    payload = {
+        "title": "Guide",
+        "example": '```json\n{"ticker": "AAPL"}\n```',
+    }
+    text = json.dumps(payload)
+    result = extract_serialized_json(text)
+    assert result == text
+    assert json.loads(result) == payload
+
+
+def test_extract_json_bare_with_embedded_markdown_array_fence() -> None:
+    """Ignore ```json array fences inside JSON string values."""
+    payload = {"example": "```json\n[1, 2, 3]\n```"}
+    text = json.dumps(payload)
+    result = extract_serialized_json(text)
+    assert result == text
+    assert json.loads(result) == payload
+
+
+def test_extract_json_bare_with_escaped_backslash_before_embedded_fence() -> None:
+    """Handle escaped backslashes immediately before closing quotes."""
+    payload = {
+        "path": "C:\\",
+        "example": '```json\n{"a": 1}\n```',
+    }
+    text = json.dumps(payload)
+    result = extract_serialized_json(text)
+    assert result == text
+    assert json.loads(result) == payload
+
+
+def test_extract_json_bare_with_prose_prefix_and_unmatched_quote() -> None:
+    """A stray quote in prose before JSON must not interfere with string tracking."""
+    payload = {"example": '```json\n{"a": 1}\n```'}
+    raw_json = json.dumps(payload)
+    text = f'Note 5" width:\n{raw_json}'
+    result = extract_serialized_json(text)
+    assert result == raw_json
+    assert json.loads(result) == payload
+
+
+def test_extract_json_code_block_after_prose_with_unclosed_brace_and_quote() -> None:
+    """Reset string state on raw newlines so real fenced blocks still win."""
+    text = inspect.cleandoc("""
+        Note {"draft:
+        ```json
+        {"key": "value"}
+        ```
+    """)
+    result = extract_serialized_json(text)
+    assert result == '{"key": "value"}'
+
+
+def test_parse_partial_json_with_embedded_markdown_code_block() -> None:
+    """Streaming a JSON string containing a ```json fence stays parseable."""
+
+    class Guide(BaseModel):
+        title: str
+        example: str
+
+    payload = {
+        "title": "Guide",
+        "example": '```json\n{"ticker": "AAPL"}\n```',
+    }
+    raw_json = json.dumps(payload)
+    marker_end = raw_json.index("```json") + len("```json")
+    inner_prefix = raw_json[: raw_json.index("AAPL")]
+
+    partial_at_marker = parse_partial_json(raw_json[:marker_end], Guide)
+    assert partial_at_marker is not None
+    assert cast(Guide, partial_at_marker).title == "Guide"
+
+    partial_in_fence = parse_partial_json(inner_prefix, Guide)
+    assert partial_in_fence is not None
+    assert cast(Guide, partial_in_fence).title == "Guide"
+
+    complete = parse_partial_json(raw_json, Guide)
+    assert complete is not None
+    assert cast(Guide, complete).model_dump() == payload

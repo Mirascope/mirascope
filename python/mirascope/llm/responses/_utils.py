@@ -15,6 +15,41 @@ from ..formatting import (
 )
 
 
+def _find_json_code_block_start(text: str) -> int:
+    """Return the index of the first ```json marker outside a JSON string literal."""
+    marker = "```json"
+    brace_count = 0
+    in_string = False
+    escaped = False
+
+    for i, char in enumerate(text):
+        if in_string:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                in_string = False
+            elif char in ("\n", "\r"):
+                # Raw line breaks cannot appear inside valid JSON string literals, so
+                # treat this as prose with an unmatched quote rather than a JSON string.
+                in_string = False
+                escaped = False
+            continue
+
+        if text.startswith(marker, i):
+            return i
+
+        if char == "{":
+            brace_count += 1
+        elif char == "}" and brace_count > 0:
+            brace_count -= 1
+        elif char == '"' and brace_count > 0:
+            in_string = True
+
+    return -1
+
+
 def _strip_json_preamble(text: str) -> str | None:
     """Strip preamble text before JSON content.
 
@@ -30,8 +65,7 @@ def _strip_json_preamble(text: str) -> str | None:
     Returns:
         Text starting from the opening `{`, or None if no `{` found.
     """
-    code_block_start_marker = "```json"
-    code_block_start = text.find(code_block_start_marker)
+    code_block_start = _find_json_code_block_start(text)
     if code_block_start > -1:
         # Discard text prior to code block; it takes precedence over brackets that
         # may be found before it.
