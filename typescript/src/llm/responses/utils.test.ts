@@ -33,6 +33,20 @@ describe("extractSerializedJson", () => {
       expect(extractSerializedJson(text)).toBe('{"title": "1984"}');
     });
 
+    it("keeps the enclosing array when an element contains a JSON fence", () => {
+      const json = JSON.stringify([{ note: "```json\n[1,2]\n```" }]);
+      expect(extractSerializedJson(`Answer: ${json}`)).toBe(json);
+    });
+
+    it("finds an inline fence after prose with balanced braces and a quote", () => {
+      const json = '{"answer":42}';
+      expect(
+        extractSerializedJson(
+          'Use {example} and "then ```json ' + json + " ```",
+        ),
+      ).toBe(json);
+    });
+
     it("handles nested objects", () => {
       const json = '{"book": {"title": "1984", "author": {"name": "Orwell"}}}';
       const text = `Some preamble\n${json}\nTrailing text`;
