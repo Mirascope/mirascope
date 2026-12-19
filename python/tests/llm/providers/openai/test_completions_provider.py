@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 from openai import RateLimitError as OpenAIRateLimitError
+from openai.types import CompletionUsage
 from openai.types.chat import ChatCompletion, ChatCompletionChunk
 
 from mirascope import llm
@@ -180,7 +181,7 @@ def make_stream_chunk(
     tools: Sequence[tuple[int, str, bool]] = (),
     *,
     content: str | None = None,
-    finish_reason: Literal["tool_calls"] | None = None,
+    finish_reason: Literal["tool_calls", "stop"] | None = None,
     usage_only: bool = False,
 ) -> ChatCompletionChunk:
     tool_deltas = [
@@ -410,3 +411,38 @@ def test_decode_response_empty_tool_arguments() -> None:
         llm.ToolCall(id="call_2", name="whitespace_args_tool", args="{}"),
         llm.ToolCall(id="call_3", name="normal_args_tool", args='{"x": 1}'),
     ]
+
+
+def test_stream_usage_counts_cumulative_snapshots_once() -> None:
+    """A compatible server can report running totals and repeat them in the final chunk."""
+    first = make_stream_chunk(content="Hello")
+    last = make_stream_chunk(content=" world", finish_reason="stop")
+    trailer = make_stream_chunk(usage_only=True)
+    for chunk, output in [(first, 2), (last, 5), (trailer, 5)]:
+        chunk.usage = CompletionUsage.model_validate(
+            {
+                "prompt_tokens": 7,
+                "completion_tokens": output,
+                "total_tokens": 7 + output,
+                "prompt_tokens_details": {"cached_tokens": 2, "cache_write_tokens": 3},
+                "completion_tokens_details": {"reasoning_tokens": 1},
+            }
+        )
+
+    model = llm.Model("openai/gpt-4o:completions")
+    with patch(
+        "openai.resources.chat.completions.Completions.create",
+        return_value=iter([first, last, trailer]),
+    ):
+        response = model.stream("Say hello.")
+        text = response.text_stream(sep="")
+        assert next(text) == "Hello"
+        assert response.usage is not None
+        assert response.usage.output_tokens == 2
+        assert "".join(text) == " world"
+
+    assert response.usage.input_tokens == 7
+    assert response.usage.output_tokens == 5
+    assert response.usage.cache_read_tokens == 2
+    assert response.usage.cache_write_tokens == 3
+    assert response.usage.reasoning_tokens == 1
