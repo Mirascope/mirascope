@@ -47,7 +47,7 @@ from ....responses import (
     UsageDeltaChunk,
 )
 from ..model_id import model_name
-from .decode import decode_usage, extract_tool_usage
+from .decode import decode_usage, extract_tool_usage, parse_tool_input
 
 BETA_FINISH_REASON_MAP = {
     "max_tokens": FinishReason.MAX_TOKENS,
@@ -276,10 +276,8 @@ class _BetaChunkProcessor:
                     raise RuntimeError(
                         f"Block type mismatch: stored {self.current_block_param['type']}, expected tool_use"
                     )
-                self.current_block_param["input"] = (
-                    json.loads(self.accumulated_tool_json)
-                    if self.accumulated_tool_json
-                    else {}
+                self.current_block_param["input"] = parse_tool_input(
+                    self.accumulated_tool_json
                 )
                 yield ToolCallEndChunk(id=self.current_block_param["id"])
             elif block_type == "thinking":
@@ -293,11 +291,7 @@ class _BetaChunkProcessor:
                     raise RuntimeError(
                         f"Block type mismatch: stored {block['type']}, expected server_tool_use"
                     )
-                block["input"] = (
-                    json.loads(self.accumulated_tool_json)
-                    if self.accumulated_tool_json
-                    else {}
-                )
+                block["input"] = parse_tool_input(self.accumulated_tool_json)
             elif block_type == "web_search_tool_result":
                 pass  # Results arrive whole in content_block_start
             else:
