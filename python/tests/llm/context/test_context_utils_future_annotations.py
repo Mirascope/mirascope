@@ -40,7 +40,7 @@ def test_context_with_locally_defined_deps() -> None:
 def test_unresolvable_first_parameter_is_not_context() -> None:
     """An annotation that cannot be resolved must not be assumed to be context."""
 
-    def not_context(ctx: MissingType) -> str:  # noqa: F821
+    def not_context(ctx: MissingType) -> str:  # noqa: F821  # pyright: ignore[reportUndefinedVariable]
         return str(ctx)
 
     assert not first_param_is_context(not_context)
