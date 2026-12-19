@@ -101,12 +101,19 @@ def decode_usage(
     cache_write_tokens = usage.cache_creation_input_tokens or 0
     input_tokens = usage.input_tokens + cache_read_tokens + cache_write_tokens
     output_tokens = usage.output_tokens
+    # Older SDKs keep `output_tokens_details` as a raw dict, newer ones as a model.
+    details = usage.to_dict().get("output_tokens_details")
+    reasoning_tokens = (
+        cast(dict[str, int], details).get("thinking_tokens", 0)
+        if isinstance(details, dict)
+        else 0
+    )
     return Usage(
         input_tokens=input_tokens,
         output_tokens=output_tokens,
         cache_read_tokens=cache_read_tokens,
         cache_write_tokens=cache_write_tokens,
-        reasoning_tokens=0,
+        reasoning_tokens=reasoning_tokens,
         provider_tool_usage=extract_tool_usage(usage),
         raw=usage,
     )
