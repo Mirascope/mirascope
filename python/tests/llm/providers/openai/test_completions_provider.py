@@ -415,8 +415,8 @@ def test_decode_response_empty_tool_arguments() -> None:
 
 def test_stream_usage_counts_cumulative_snapshots_once() -> None:
     """A compatible server can report running totals and repeat them in the final chunk."""
-    first = make_stream_chunk(content="Hel")
-    last = make_stream_chunk(content="lo", finish_reason="stop")
+    first = make_stream_chunk(content="Hello")
+    last = make_stream_chunk(content=" world", finish_reason="stop")
     trailer = make_stream_chunk(usage_only=True)
     for chunk, output in [(first, 2), (last, 5), (trailer, 5)]:
         chunk.usage = CompletionUsage.model_validate(
@@ -436,10 +436,10 @@ def test_stream_usage_counts_cumulative_snapshots_once() -> None:
     ):
         response = model.stream("Say hello.")
         text = response.text_stream(sep="")
-        assert next(text) == "Hel"
+        assert next(text) == "Hello"
         assert response.usage is not None
         assert response.usage.output_tokens == 2
-        assert "".join(text) == "lo"
+        assert "".join(text) == " world"
 
     assert response.usage.input_tokens == 7
     assert response.usage.output_tokens == 5
