@@ -49,7 +49,7 @@ def first_param_is_context(fn: Callable[..., Any]) -> bool:
     return type_is_context or subclass_of_context
 
 
-def _resolve_annotation(annotation: str, fn: Callable[..., Any]) -> Any:
+def _resolve_annotation(annotation: str, fn: Callable[..., Any]) -> Any:  # noqa: ANN401
     """Evaluate a single string annotation in the function's own globals.
 
     `typing.get_type_hints` resolves every hint on the function at once and gives up
@@ -60,7 +60,7 @@ def _resolve_annotation(annotation: str, fn: Callable[..., Any]) -> Any:
     annotation that still fails is left as a string for the caller to read.
     """
     try:
-        return eval(annotation, getattr(fn, "__globals__", {}))  # noqa: S307
+        return eval(annotation, getattr(fn, "__globals__", {}))  # noqa: B307
     except Exception:
         return annotation
 
