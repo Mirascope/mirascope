@@ -109,3 +109,18 @@ def request_assistance(question: str) -> str:
 def customer_support_bot(issue: str, history: list[dict[str, Any]]) -> dict[str, Any]:
     ticket = triage_issue(issue)
     return {"computed_fields": {"ticket": ticket}}
+
+
+async def imported_async_fn() -> str:
+    return "Hello, async world!"
+
+
+def async_passthrough_decorator(fn: _F) -> _F:
+    return fn
+
+
+class AsyncFnInsideClass:
+    async def run(self) -> str:
+        import json
+
+        return json.dumps({"msg": await imported_async_fn()})
