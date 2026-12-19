@@ -366,6 +366,42 @@ describe("decodeResponse", () => {
 
     expect(decoded.usage).toBeNull();
   });
+
+  it("normalizes blank tool call arguments to {}", () => {
+    const response = createMockResponse({
+      choices: [
+        {
+          index: 0,
+          message: {
+            role: "assistant",
+            content: null,
+            refusal: null,
+            tool_calls: [
+              {
+                id: "call_empty",
+                type: "function",
+                function: { name: "ping", arguments: "" },
+              },
+              {
+                id: "call_whitespace",
+                type: "function",
+                function: { name: "ping", arguments: " \n" },
+              },
+            ],
+          },
+          finish_reason: "tool_calls",
+          logprobs: null,
+        },
+      ],
+    });
+
+    const decoded = decodeResponse(response, "openai/gpt-4o");
+
+    expect(decoded.assistantMessage.content).toEqual([
+      { type: "tool_call", id: "call_empty", name: "ping", args: "{}" },
+      { type: "tool_call", id: "call_whitespace", name: "ping", args: "{}" },
+    ]);
+  });
 });
 
 describe("raw message round-tripping", () => {
