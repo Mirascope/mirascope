@@ -50,7 +50,7 @@ dependencies = [
 [project.urls]
 Homepage = "https://mirascope.com"
 Documentation = "https://mirascope.com/docs/mirascope/v2"
-Repository = "https://github.com/Mirascope/mirascope/tree/v2"
+Repository = "https://github.com/Mirascope/mirascope"
 Issues = "https://github.com/Mirascope/mirascope/issues"
 Changelog = "https://github.com/Mirascope/mirascope/releases"
 
