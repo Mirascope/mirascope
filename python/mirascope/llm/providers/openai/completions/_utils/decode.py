@@ -131,6 +131,7 @@ class _OpenAIChunkProcessor:
         self.index_slots: dict[int, int] = {}
         self.last_tool_slot = 0
         self.refusal_encountered = False
+        self.prev_usage = Usage()
 
     def _tool_call_index(
         self, tool_call_delta: openai_types.chat_completion_chunk.ChoiceDeltaToolCall
@@ -177,25 +178,19 @@ class _OpenAIChunkProcessor:
         """Process a single OpenAI chunk and yield the appropriate content chunks."""
         yield RawStreamEventChunk(raw_stream_event=chunk)
 
-        if chunk.usage:
-            usage = chunk.usage
+        if usage := _decode_usage(chunk.usage):
+            # Compatible servers can report running totals before the final usage chunk.
             yield UsageDeltaChunk(
-                input_tokens=usage.prompt_tokens,
-                output_tokens=usage.completion_tokens,
-                cache_read_tokens=(
-                    usage.prompt_tokens_details.cached_tokens
-                    if usage.prompt_tokens_details
-                    else None
-                )
-                or 0,
-                cache_write_tokens=_cache_write_tokens(usage.prompt_tokens_details),
-                reasoning_tokens=(
-                    usage.completion_tokens_details.reasoning_tokens
-                    if usage.completion_tokens_details
-                    else None
-                )
-                or 0,
+                input_tokens=usage.input_tokens - self.prev_usage.input_tokens,
+                output_tokens=usage.output_tokens - self.prev_usage.output_tokens,
+                cache_read_tokens=usage.cache_read_tokens
+                - self.prev_usage.cache_read_tokens,
+                cache_write_tokens=usage.cache_write_tokens
+                - self.prev_usage.cache_write_tokens,
+                reasoning_tokens=usage.reasoning_tokens
+                - self.prev_usage.reasoning_tokens,
             )
+            self.prev_usage = usage
 
         choice = chunk.choices[0] if chunk.choices else None
         if not choice:
