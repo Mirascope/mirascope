@@ -590,17 +590,75 @@ def test_encode_assistant_message_with_empty_tool_call_args() -> None:
                             "name": "no_args_tool",
                             "args": {},
                             "id": "call_1",
-                        }
+                        },
+                        "thought_signature": b"skip_thought_signature_validator",
                     },
                     {
                         "function_call": {
                             "name": "whitespace_args_tool",
                             "args": {},
                             "id": "call_2",
-                        }
+                        },
+                        "thought_signature": b"skip_thought_signature_validator",
                     },
                 ],
             }
+        ]
+    )
+
+
+def test_encode_tool_call_from_another_provider_has_thought_signature() -> None:
+    """Re-encoded tool calls carry the dummy thought signature Gemini requires."""
+    messages = [
+        llm.messages.user("What's the weather in Paris?"),
+        llm.messages.assistant(
+            [
+                llm.Text(text="Let me check."),
+                llm.ToolCall(id="call_1", name="get_weather", args='{"city": "Paris"}'),
+            ],
+            model_id="openai/gpt-4o-mini",
+            provider_id="openai",
+        ),
+        llm.messages.user(
+            [llm.ToolOutput(id="call_1", name="get_weather", result="21C")]
+        ),
+    ]
+    _, _, kwargs = encode_request(
+        model_id="google/gemini-2.5-flash",
+        messages=messages,
+        format=None,
+        tools=Toolkit(None),
+        params={},
+    )
+    assert kwargs["contents"] == snapshot(
+        [
+            {"role": "user", "parts": [{"text": "What's the weather in Paris?"}]},
+            {
+                "role": "model",
+                "parts": [
+                    {"text": "Let me check."},
+                    {
+                        "function_call": {
+                            "name": "get_weather",
+                            "args": {"city": "Paris"},
+                            "id": "call_1",
+                        },
+                        "thought_signature": b"skip_thought_signature_validator",
+                    },
+                ],
+            },
+            {
+                "role": "user",
+                "parts": [
+                    {
+                        "function_response": {
+                            "id": "call_1",
+                            "name": "get_weather",
+                            "response": {"output": "21C"},
+                        }
+                    }
+                ],
+            },
         ]
     )
 
