@@ -673,3 +673,47 @@ def test_context_tool_equivalence() -> None:
     assert non_context_schema.description == context_schema.description
     assert non_context_schema.parameters == context_schema.parameters
     assert hash(non_context_schema) == hash(context_schema)
+
+
+def test_variadic_parameters_use_array_and_object_schema() -> None:
+    @llm.tool
+    def total(
+        prefix: str,
+        *values: Annotated[int, Field(ge=1)],
+        scale: int = 1,
+        **labels: str,
+    ) -> str:
+        return f"{prefix}:{sum(values) * scale}:{labels}"
+
+    assert total.parameters.properties["values"] == {
+        "items": {"minimum": 1, "type": "integer"},
+        "title": "Values",
+        "type": "array",
+    }
+    assert total.parameters.properties["labels"] == {
+        "additionalProperties": {"type": "string"},
+        "title": "Labels",
+        "type": "object",
+    }
+    assert total.parameters.required == ["prefix"]
+
+    output = total.execute(
+        llm.ToolCall(
+            id="total",
+            name=total.name,
+            args='{"prefix": "x", "values": [1, 2], "scale": 3, "labels": {"a": "b"}}',
+        )
+    )
+    assert output.error is None
+    assert output.result == "x:9:{'a': 'b'}"
+
+    output = total.execute(
+        llm.ToolCall(id="total", name=total.name, args='{"prefix": "x"}')
+    )
+    assert output.error is None
+    assert output.result == "x:0:{}"
+
+    output = total.execute(
+        llm.ToolCall(id="total", name=total.name, args='{"prefix": "x", "values": [0]}')
+    )
+    assert isinstance(output.error, llm.ToolExecutionError)
