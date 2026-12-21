@@ -9,6 +9,43 @@ import { parse as parsePartialJson } from "partial-json";
 
 import type { ZodLike } from "@/llm/tools";
 
+const JSON_FENCE = "```json";
+
+/**
+ * A fence can frame the response, but not when it is part of a JSON string.
+ * Ignore quotes in surrounding prose and skip escaped characters in strings.
+ */
+function findCodeFence(text: string, marker: string): number {
+  const first = text.indexOf(marker);
+  if (first === -1) return -1;
+
+  let depth = 0;
+  let inString = false;
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i];
+    if (inString) {
+      // A literal newline cannot occur inside a valid JSON string. An
+      // opening fence at the start of a line can still follow quoted prose.
+      if (marker === JSON_FENCE && text.startsWith(marker, i)) {
+        let start = i;
+        while (text[start - 1] === " " || text[start - 1] === "\t") start--;
+        const preceding = text[start - 1];
+        if (preceding === "\n" || preceding === "\r") return i;
+      }
+      if (char === "\\") i++;
+      else if (char === '"') inString = false;
+      continue;
+    }
+
+    if (char === "`" && text.startsWith(marker, i)) return i;
+    if (char === "{" || char === "[") depth++;
+    else if (char === "}" || char === "]") depth = Math.max(0, depth - 1);
+    else if (char === '"' && depth > 0) inString = true;
+  }
+
+  return -1;
+}
+
 /**
  * Strip preamble text before JSON content.
  *
@@ -22,12 +59,12 @@ import type { ZodLike } from "@/llm/tools";
  */
 function stripJsonPreamble(text: string): string | null {
   // Handle markdown code blocks
-  const codeBlockStart = text.indexOf("```json");
+  const codeBlockStart = findCodeFence(text, JSON_FENCE);
   if (codeBlockStart > -1) {
     // Skip past the ```json marker
-    text = text.slice(codeBlockStart + 7);
+    text = text.slice(codeBlockStart + JSON_FENCE.length);
     // Also handle closing ``` if present
-    const codeBlockEnd = text.indexOf("```");
+    const codeBlockEnd = findCodeFence(text, "```");
     if (codeBlockEnd > -1) {
       text = text.slice(0, codeBlockEnd);
     }
