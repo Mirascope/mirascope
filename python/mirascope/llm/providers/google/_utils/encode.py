@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import base64
-import copy
 import json
 from collections.abc import Sequence
 from functools import lru_cache
@@ -332,6 +331,50 @@ def _has_schema_additional_properties(schema: object) -> bool:
     return False
 
 
+def _replace_one_of(schema: object) -> object:
+    """Copy a JSON Schema with each `oneOf` sent as `anyOf`.
+
+    Pydantic uses `oneOf` with a `discriminator` for discriminated unions. Google's
+    `Schema` has neither field, and its JSON Schema fields treat `oneOf` as `anyOf`.
+    """
+    if isinstance(schema, list):
+        return [_replace_one_of(value) for value in cast(list[object], schema)]
+    if not isinstance(schema, dict):
+        return schema
+    schema = cast(dict[str, object], schema)
+    result = {key: _replace_one_of(value) for key, value in schema.items()}
+    if _is_one_of(schema):
+        result["anyOf"] = result.pop("oneOf")
+        result.pop("discriminator", None)
+
+    # An optional discriminated union is an `anyOf` of the union and null. Merge the
+    # two levels, since google-genai drops a union that is nested next to null.
+    members = schema.get("oneOf" if _is_one_of(schema) else "anyOf")
+    if isinstance(members, list):
+        merged: list[object] = []
+        for member, value in zip(
+            cast(list[object], members),
+            cast(list[dict[str, object]], result["anyOf"]),
+            strict=True,
+        ):
+            if _is_one_of(member):
+                merged.extend(cast(list[object], value["anyOf"]))
+                if "description" in value:
+                    result.setdefault("description", value["description"])
+            else:
+                merged.append(value)
+        result["anyOf"] = merged
+    return result
+
+
+def _is_one_of(schema: object) -> bool:
+    """Whether a JSON Schema node is only a `oneOf` union, not e.g. an object with one."""
+    node = cast(dict[str, object], schema) if isinstance(schema, dict) else {}
+    return isinstance(node.get("oneOf"), list) and not (
+        node.keys() & {"anyOf", "type", "properties", "items"}
+    )
+
+
 def _is_recursive_schema(schema: dict[str, Any]) -> bool:
     """Whether a JSON Schema has a `$defs` entry that refers to itself."""
     defs = schema.get("$defs")
@@ -372,7 +415,10 @@ def _convert_tool_to_function_declaration(
         raise FeatureNotSupportedError(
             f"Provider tool {tool.name}", provider_id="google"
         )
-    schema_dict = tool.parameters.model_dump(by_alias=True, exclude_none=True)
+    schema_dict = cast(
+        dict[str, Any],
+        _replace_one_of(tool.parameters.model_dump(by_alias=True, exclude_none=True)),
+    )
     schema_dict["type"] = "object"
 
     defs = schema_dict.get("$defs")
@@ -487,7 +533,7 @@ def encode_request(
             # google-genai rewrites a dict schema in place (e.g. `anyOf` with null
             # becomes `nullable`), so send a copy and keep `format.schema` intact
             # for later requests that reuse this format.
-            schema = copy.deepcopy(format.schema)
+            schema = cast(dict[str, Any], _replace_one_of(format.schema))
             if _has_schema_additional_properties(schema) or _is_recursive_schema(
                 schema
             ):

@@ -10,7 +10,7 @@ import pytest
 from google import genai
 from google.genai import types as genai_types
 from inline_snapshot import snapshot
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, ValidationError, WithJsonSchema, create_model
 
 from mirascope import llm
 from mirascope.llm.content.document import (
@@ -415,6 +415,125 @@ def test_google_strict_non_recursive_defs_use_response_schema() -> None:
     config = kwargs.get("config", {})
     assert "response_json_schema" not in config
     assert config.get("response_schema") == format.schema
+
+
+class _Email(BaseModel):
+    kind: Literal["email"]
+    address: str
+
+
+class _Sms(BaseModel):
+    kind: Literal["sms"]
+    phone: str
+
+
+_Tagged = Annotated[_Email | _Sms, Field(discriminator="kind")]
+_Described = Annotated[_Tagged, Field(description="Where to send it")]
+
+
+@pytest.mark.parametrize("mode", ["strict", "tool"])
+@pytest.mark.parametrize(
+    ("tagged", "untagged"),
+    [
+        (_Tagged, _Email | _Sms),
+        (_Tagged | None, _Email | _Sms | None),
+        (list[_Tagged | None], list[_Email | _Sms | None]),
+        (dict[str, _Tagged], dict[str, _Email | _Sms]),
+        (
+            _Described | None,
+            Annotated[_Email | _Sms | None, Field(description="Where to send it")],
+        ),
+    ],
+)
+def test_google_sends_discriminated_union_like_plain_union(
+    mode: Literal["strict", "tool"],
+    tagged: Any,  # noqa: ANN401
+    untagged: Any,  # noqa: ANN401
+) -> None:
+    """Google's `Schema` has no `oneOf`, so a discriminated union goes as `anyOf`."""
+    sent: list[dict[str, Any]] = []
+
+    class RequestCaptured(Exception):
+        pass
+
+    def capture_request(request: httpx.Request) -> httpx.Response:
+        sent.append(json.loads(request.content))
+        raise RequestCaptured
+
+    with (
+        httpx.Client(transport=httpx.MockTransport(capture_request)) as http_client,
+        genai.Client(
+            vertexai=False,
+            api_key="test-key",
+            http_options=genai_types.HttpOptions(httpx_client=http_client),
+        ) as client,
+    ):
+        for annotation in (tagged, untagged):
+            model = create_model("Notification", target=(annotation, ...))
+            _, _, kwargs = encode_request(
+                model_id="google/gemini-2.5-flash",
+                messages=[llm.messages.user("Notify me")],
+                tools=Toolkit(None),
+                format=llm.format(model, mode=mode),
+                params={},
+            )
+            with pytest.raises(RequestCaptured):
+                client.models.generate_content(**kwargs)
+
+    assert '"address"' in json.dumps(sent[0]) and '"phone"' in json.dumps(sent[0])
+    assert sent[0] == sent[1]
+
+
+def test_google_keeps_optional_object_that_has_one_of() -> None:
+    """Only a union is merged into the optional field, not an object with `oneOf`."""
+    contact = {
+        "type": "object",
+        "properties": {"id": {"type": "string"}, "name": {"type": "string"}},
+        "oneOf": [{"required": ["id"]}, {"required": ["name"]}],
+    }
+
+    @llm.tool
+    def notify(
+        contact: Annotated[dict[str, str], WithJsonSchema(contact)] | None,
+    ) -> str:
+        """Notify a contact."""
+        return ""
+
+    _, _, kwargs = encode_request(
+        model_id="google/gemini-2.5-flash",
+        messages=[llm.messages.user("Use the tool")],
+        tools=Toolkit([notify]),
+        format=None,
+        params={},
+    )
+    config = genai_types.GenerateContentConfig.model_validate(kwargs.get("config", {}))
+    assert config.tools is not None
+    assert isinstance(config.tools[0], genai_types.Tool)
+    declarations = config.tools[0].function_declarations
+    assert declarations is not None
+    assert declarations[0].parameters is not None
+    assert declarations[0].parameters.model_dump(
+        mode="json", exclude_none=True, exclude={"required"}
+    ) == snapshot(
+        {
+            "properties": {
+                "contact": {
+                    "any_of": [
+                        {
+                            "properties": {
+                                "id": {"type": "STRING"},
+                                "name": {"type": "STRING"},
+                            },
+                            "type": "OBJECT",
+                        },
+                        {"type": "NULL"},
+                    ],
+                    "title": "Contact",
+                }
+            },
+            "type": "OBJECT",
+        }
+    )
 
 
 def test_encode_base64_document() -> None:
