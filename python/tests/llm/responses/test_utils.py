@@ -1,11 +1,16 @@
 import inspect
 import json
-from typing import cast
+from typing import Any, cast
 
 import pytest
 from pydantic import BaseModel, Field
 
-from mirascope.llm.responses._utils import extract_serialized_json, parse_partial_json
+from mirascope.llm.responses._utils import (
+    NO_PARTIAL_VALUE,
+    extract_serialized_json,
+    parse_partial_json,
+    parse_partial_json_or_missing,
+)
 
 
 def test_extract_json_from_code_block() -> None:
@@ -242,3 +247,43 @@ def test_parse_partial_json_with_aliased_field() -> None:
 
     result = parse_partial_json('{"title": "Dune", "authorName": "Frank', Book)
     assert cast(Book, result).model_dump() == {"title": "Dune", "author_name": "Frank"}
+
+
+class BookWithOptionalTitle(BaseModel):
+    title: str | None = None
+
+
+@pytest.mark.parametrize(
+    ("json_text", "formattable", "expected"),
+    [
+        ('{"output": null}', int | None, None),
+        ('Sure! {"output": null', int | None, None),
+        ('{"output": 0}', int | None, 0),
+        ('{"output":', int | None, NO_PARTIAL_VALUE),
+        ('{"output": null}', int, NO_PARTIAL_VALUE),
+        ('{"output" null}', int | None, NO_PARTIAL_VALUE),
+        ("no braces here", int | None, NO_PARTIAL_VALUE),
+        ("[null]", int | None, NO_PARTIAL_VALUE),
+    ],
+    ids=[
+        "null",
+        "null-after-preamble",
+        "zero",
+        "unfinished",
+        "null-for-non-nullable",
+        "invalid-json",
+        "no-json-object",
+        "not-an-object",
+    ],
+)
+def test_parse_partial_json_or_missing_primitive(
+    json_text: str, formattable: object, expected: object
+) -> None:
+    """Only a completed null of a nullable primitive is None; the rest is missing."""
+    assert parse_partial_json_or_missing(json_text, cast(Any, formattable)) is expected
+
+
+def test_parse_partial_json_or_missing_basemodel_field_null() -> None:
+    """A null field of a BaseModel is a partial model, never the missing marker."""
+    result = parse_partial_json_or_missing('{"title": null}', BookWithOptionalTitle)
+    assert cast(BookWithOptionalTitle, result).title is None

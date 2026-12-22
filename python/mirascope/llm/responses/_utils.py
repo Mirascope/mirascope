@@ -95,6 +95,82 @@ def extract_serialized_json(text: str) -> str:
     raise json.JSONDecodeError("No JSON object found: missing '}'", text, len(text))
 
 
+class _NoPartialValue:
+    """Type of `NO_PARTIAL_VALUE`."""
+
+    def __repr__(self) -> str:
+        return "NO_PARTIAL_VALUE"
+
+
+NO_PARTIAL_VALUE = _NoPartialValue()
+"""Returned by `parse_partial_json_or_missing` while no value can be decoded yet.
+
+Distinct from `None`, which is a real result when a nullable primitive decoded to an
+explicit JSON null.
+"""
+
+
+def parse_partial_json_or_missing(
+    json_text: str, formattable: type[FormattableT]
+) -> FormattableT | Partial[FormattableT] | None | _NoPartialValue:
+    """Parse incomplete JSON in a single pass, telling "no value yet" from a null.
+
+    For a primitive format, an explicit `{"output": null}` that the format accepts
+    gives `None`; a missing `output`, unparsable JSON, or a null the format rejects
+    (e.g. `int`) gives `NO_PARTIAL_VALUE`.
+
+    Args:
+        json_text: The incomplete JSON string to parse
+        formattable: The target format type (BaseModel or PrimitiveType)
+
+    Returns:
+        The parsed partial object, `None` for a decoded null, or `NO_PARTIAL_VALUE`.
+    """
+    # Strip preamble text before JSON
+    stripped = _strip_json_preamble(json_text)
+    if stripped is None:
+        return NO_PARTIAL_VALUE
+
+    try:
+        parsed = jiter.from_json(stripped.encode(), partial_mode="trailing-strings")
+    except Exception:
+        return NO_PARTIAL_VALUE
+
+    target_model = formattable
+    if is_primitive_type(target_model):
+        target_model = cast(BaseModel, create_wrapper_model(target_model))
+
+    try:
+        instance = cast(BaseModel, Partial[target_model]).model_validate(parsed)
+    except Exception:
+        return NO_PARTIAL_VALUE
+
+    if not is_primitive_type(formattable):
+        return cast(Partial[FormattableT], instance)
+
+    output = cast(PrimitiveWrapperModel, instance).output
+    if output is None and not _is_explicit_null_output(
+        parsed, cast(type[BaseModel], target_model)
+    ):
+        return NO_PARTIAL_VALUE
+    return output
+
+
+def _is_explicit_null_output(parsed: object, wrapper_model: type[BaseModel]) -> bool:
+    """Whether `parsed` has an explicit `output: null` that the wrapper accepts."""
+    if not isinstance(parsed, dict):
+        return False
+    fields = cast(dict[str, object], parsed)
+    if "output" not in fields or fields["output"] is not None:
+        return False
+    try:
+        wrapper_model.model_validate({"output": None})
+    except Exception:
+        # Null is not valid for this format (e.g. `int`), so it is not a result.
+        return False
+    return True
+
+
 def parse_partial_json(
     json_text: str, formattable: type[FormattableT]
 ) -> FormattableT | Partial[FormattableT] | None:
@@ -121,26 +197,5 @@ def parse_partial_json(
         >>> parse_partial_json('{"title": "The Name"', Book)
         PartialBook(title='The Name', author=None)
     """
-    # Strip preamble text before JSON
-    stripped = _strip_json_preamble(json_text)
-    if stripped is None:
-        return None
-
-    try:
-        parsed = jiter.from_json(stripped.encode(), partial_mode="trailing-strings")
-    except Exception:
-        return None
-
-    target_model = formattable
-    if is_primitive_type(target_model):
-        target_model = cast(BaseModel, create_wrapper_model(target_model))
-
-    try:
-        instance = cast(BaseModel, Partial[target_model]).model_validate(parsed)
-    except Exception:
-        return None
-
-    if is_primitive_type(formattable):
-        return cast(PrimitiveWrapperModel, instance).output
-
-    return cast(Partial[FormattableT], instance)
+    result = parse_partial_json_or_missing(json_text, formattable)
+    return None if isinstance(result, _NoPartialValue) else result

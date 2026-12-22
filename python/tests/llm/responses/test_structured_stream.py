@@ -163,6 +163,43 @@ async def test_structured_stream_yields_falsy_primitive_values(
     assert partials == [expected]
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
+@pytest.mark.parametrize(
+    ("formattable", "deltas", "expected"),
+    [
+        (int | None, ['{"output":', " null}"], [None]),
+        (int | None, ['{"output":'], []),
+        (int, ['{"output":', " null}"], []),
+    ],
+    ids=["nullable-null", "nullable-unfinished", "non-nullable-null"],
+)
+async def test_structured_stream_explicit_null(
+    asynchronous: bool,
+    formattable: object,
+    deltas: list[str],
+    expected: list[None],
+) -> None:
+    """A completed null for a nullable format is yielded, unlike a missing value."""
+    chunks: list[llm.StreamResponseChunk] = [
+        llm.TextStartChunk(),
+        *(llm.TextChunk(delta=delta) for delta in deltas),
+        llm.TextEndChunk(),
+    ]
+    format = llm.format(cast(Any, formattable), mode="json")
+
+    if asynchronous:
+        async_response = create_async_stream_response_with_format(
+            chunks=chunks, format=format
+        )
+        partials = [partial async for partial in async_response.structured_stream()]
+    else:
+        response = create_sync_stream_response_with_format(chunks=chunks, format=format)
+        partials = list(response.structured_stream())
+
+    assert partials == expected
+
+
 class TestStructuredStreamSync:
     """Test synchronous structured streaming."""
 
