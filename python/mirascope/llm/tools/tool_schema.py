@@ -261,9 +261,10 @@ class ToolSchema(Generic[ToolFnT]):
             param_type = hints.get(param.name, Any)
             default = ... if param.default is inspect.Parameter.empty else param.default
             field_name = param.name
-            if field_name.startswith("_"):
-                # Pydantic treats underscore names as private, but they are valid
-                # callable parameters. Keep the wire name as a field alias.
+            if field_name.startswith("_") or hasattr(BaseModel, field_name):
+                # Pydantic treats underscore names as private and reserves names
+                # such as `model_config`, but they are valid callable parameters.
+                # Keep the wire name as a field alias.
                 field_name = f"param{param.name}"
                 while (
                     field_name in signature.parameters
