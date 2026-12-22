@@ -94,6 +94,7 @@ export class OpenAIResponsesProvider extends BaseProvider {
       args.tools,
       args.format,
       args.params,
+      this.id,
     );
 
     const openaiResponse = await this.client.responses.create(requestParams);
@@ -146,6 +147,7 @@ export class OpenAIResponsesProvider extends BaseProvider {
       args.tools,
       args.format,
       args.params,
+      this.id,
     );
 
     const includeThoughts = getIncludeThoughts(args.params);
@@ -200,6 +202,7 @@ export class OpenAIResponsesProvider extends BaseProvider {
       args.tools,
       args.format,
       args.params,
+      this.id,
     );
 
     const openaiResponse = await this.client.responses.create(requestParams);
@@ -258,6 +261,7 @@ export class OpenAIResponsesProvider extends BaseProvider {
       args.tools,
       args.format,
       args.params,
+      this.id,
     );
 
     const includeThoughts = getIncludeThoughts(args.params);
