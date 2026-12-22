@@ -1710,6 +1710,40 @@ class TestFormatToolHandling:
         assert len(stream_response.tool_calls) == 0
         assert stream_response.finish_reason == llm.FinishReason.MAX_TOKENS
 
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("is_async", [False, True], ids=["sync", "async"])
+    async def test_streams_with_regular_tool_inside_format_tool(
+        self, is_async: bool
+    ) -> None:
+        """A regular tool call started inside the format tool gets its own stream."""
+        chunks = [
+            llm.ToolCallStartChunk(id="call_fmt", name=FORMAT_TOOL_NAME),
+            llm.ToolCallChunk(id="call_fmt", delta='{"title": "Dune"}'),
+            llm.ToolCallStartChunk(id="call_lookup", name="lookup"),
+            llm.ToolCallChunk(id="call_lookup", delta='{"q": "dune"}'),
+            llm.ToolCallEndChunk(id="call_fmt"),
+            llm.ToolCallEndChunk(id="call_lookup"),
+        ]
+        expected = [
+            llm.Text(text='{"title": "Dune"}'),
+            llm.ToolCall(id="call_lookup", name="lookup", args='{"q": "dune"}'),
+        ]
+
+        if is_async:
+            async_response = create_async_stream_response(chunks)
+            collected = [await s.collect() async for s in async_response.streams()]
+            replayed = [await s.collect() async for s in async_response.streams()]
+            content = async_response.content
+        else:
+            response = create_sync_stream_response(chunks)
+            collected = [s.collect() for s in response.streams()]
+            replayed = [s.collect() for s in response.streams()]
+            content = response.content
+
+        assert collected == expected
+        assert replayed == expected
+        assert content == expected
+
 
 def test_stream_response_execute_tools() -> None:
     """Test execute_tools with multiple tool calls."""
