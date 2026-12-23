@@ -1,7 +1,8 @@
 """Utilities for response classes."""
 
 import json
-from typing import cast
+from types import NoneType, UnionType
+from typing import Union, cast, get_args, get_origin
 
 import jiter
 from pydantic import BaseModel
@@ -95,9 +96,25 @@ def extract_serialized_json(text: str) -> str:
     raise json.JSONDecodeError("No JSON object found: missing '}'", text, len(text))
 
 
+class _PartialUnavailable:
+    """Sentinel distinguishing "not parsed yet" from an explicit null value."""
+
+
+PARTIAL_UNAVAILABLE = _PartialUnavailable()
+
+
 def parse_partial_json(
     json_text: str, formattable: type[FormattableT]
 ) -> FormattableT | Partial[FormattableT] | None:
+    result = parse_partial_json_or_unavailable(json_text, formattable)
+    if isinstance(result, _PartialUnavailable):
+        return None
+    return result
+
+
+def parse_partial_json_or_unavailable(
+    json_text: str, formattable: type[FormattableT]
+) -> FormattableT | Partial[FormattableT] | None | _PartialUnavailable:
     """Parse incomplete JSON into a Partial model for structured streaming.
 
     Uses jiter's partial mode to handle incomplete JSON gracefully.
@@ -124,12 +141,25 @@ def parse_partial_json(
     # Strip preamble text before JSON
     stripped = _strip_json_preamble(json_text)
     if stripped is None:
-        return None
+        return PARTIAL_UNAVAILABLE
 
     try:
         parsed = jiter.from_json(stripped.encode(), partial_mode="trailing-strings")
     except Exception:
-        return None
+        return PARTIAL_UNAVAILABLE
+
+    if is_primitive_type(formattable):
+        if not isinstance(parsed, dict) or "output" not in parsed:
+            return PARTIAL_UNAVAILABLE
+        if parsed["output"] is None:
+            # Partial makes every field optional, so check nullability against
+            # the original type: only a nullable format may yield explicit null.
+            nullable = formattable is NoneType or (
+                get_origin(formattable) in (Union, UnionType)
+                and NoneType in get_args(formattable)
+            )
+            if not nullable:
+                return PARTIAL_UNAVAILABLE
 
     target_model = formattable
     if is_primitive_type(target_model):
@@ -138,7 +168,7 @@ def parse_partial_json(
     try:
         instance = cast(BaseModel, Partial[target_model]).model_validate(parsed)
     except Exception:
-        return None
+        return PARTIAL_UNAVAILABLE
 
     if is_primitive_type(formattable):
         return cast(PrimitiveWrapperModel, instance).output
