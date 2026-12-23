@@ -5,12 +5,11 @@
  * closure-based versioning and tracing instrumentation.
  */
 
-import { context as otelContext, trace as otelTrace } from "@opentelemetry/api";
 import { createHash } from "node:crypto";
 
 import type { VersionOptions } from "@/ops/_internal/types";
 
-import { Span } from "@/ops/_internal/spans";
+import { Span, withActiveSpan } from "@/ops/_internal/spans";
 import { createTracedCallSpan } from "@/ops/_internal/traced-calls";
 import { jsonStringify } from "@/ops/_internal/utils";
 import {
@@ -96,7 +95,6 @@ export function extractSignatureFromString(fnStr: string): string {
     return `(${funcMatch[1]})`;
   }
 
-  /* v8 ignore next 10 - method match and fallback are defensive, JS toString() always matches above patterns */
   // Try to match method syntax: name(params)
   const methodMatch = normalized.match(/^\w+\s*\(([^)]*)\)/);
   if (methodMatch) {
@@ -243,11 +241,7 @@ export function versionCall<CallT extends CallLike>(
     const otelSpan = span.otelSpan;
     /* v8 ignore start */
     const runInContext = otelSpan
-      ? () =>
-          otelContext.with(
-            otelTrace.setSpan(otelContext.active(), otelSpan),
-            execute,
-          )
+      ? () => withActiveSpan(otelSpan, execute)
       : execute;
     /* v8 ignore end */
 
@@ -279,11 +273,7 @@ export function versionCall<CallT extends CallLike>(
     const otelSpan = span.otelSpan;
     /* v8 ignore start */
     const runInContext = otelSpan
-      ? () =>
-          otelContext.with(
-            otelTrace.setSpan(otelContext.active(), otelSpan),
-            execute,
-          )
+      ? () => withActiveSpan(otelSpan, execute)
       : execute;
     /* v8 ignore end */
 
@@ -313,11 +303,7 @@ export function versionCall<CallT extends CallLike>(
     const otelSpan = span.otelSpan;
     /* v8 ignore start */
     const runInContext = otelSpan
-      ? () =>
-          otelContext.with(
-            otelTrace.setSpan(otelContext.active(), otelSpan),
-            execute,
-          )
+      ? () => withActiveSpan(otelSpan, execute)
       : execute;
     /* v8 ignore end */
 
@@ -349,11 +335,7 @@ export function versionCall<CallT extends CallLike>(
     const otelSpan = span.otelSpan;
     /* v8 ignore start */
     const runInContext = otelSpan
-      ? () =>
-          otelContext.with(
-            otelTrace.setSpan(otelContext.active(), otelSpan),
-            execute,
-          )
+      ? () => withActiveSpan(otelSpan, execute)
       : execute;
     /* v8 ignore end */
 

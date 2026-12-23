@@ -2,7 +2,7 @@
  * Google provider implementation.
  */
 
-import { GoogleGenAI, ApiError } from "@google/genai";
+import type { GoogleGenAI, ApiError } from "@google/genai";
 
 import type { Context } from "@/llm/context";
 import type { Format } from "@/llm/formatting";
@@ -14,7 +14,7 @@ import type { Tools, ContextTools } from "@/llm/tools";
 import { getIncludeThoughts } from "@/llm/providers/_utils";
 import { BaseProvider } from "@/llm/providers/base";
 import {
-  GOOGLE_ERROR_MAP,
+  googleErrorMap,
   buildRequestParams,
   decodeResponse,
   mapGoogleErrorByStatus,
@@ -25,6 +25,7 @@ import { Response } from "@/llm/responses";
 import { ContextResponse } from "@/llm/responses/context-response";
 import { ContextStreamResponse } from "@/llm/responses/context-stream-response";
 import { StreamResponse } from "@/llm/responses/stream-response";
+import { google } from "@/optional-dependencies";
 
 /**
  * Provider for the Google Gemini API.
@@ -41,7 +42,7 @@ import { StreamResponse } from "@/llm/responses/stream-response";
  */
 export class GoogleProvider extends BaseProvider {
   readonly id = "google" as const;
-  protected readonly errorMap = GOOGLE_ERROR_MAP;
+  protected readonly errorMap = googleErrorMap();
 
   private readonly client: GoogleGenAI;
 
@@ -54,6 +55,7 @@ export class GoogleProvider extends BaseProvider {
    */
   constructor(init: { apiKey?: string; baseURL?: string } = {}) {
     super();
+    const GoogleGenAI = google().GoogleGenAI;
     this.client = new GoogleGenAI({
       apiKey: init.apiKey,
       httpOptions: init.baseURL
@@ -108,7 +110,7 @@ export class GoogleProvider extends BaseProvider {
       providerId: "google",
       modelId,
       providerModelName: modelName(modelId),
-      params: args.params ?? /* v8 ignore next 1 */ {},
+      params: args.params,
       tools: args.tools,
       format: args.format,
       inputMessages: args.messages,
@@ -156,7 +158,7 @@ export class GoogleProvider extends BaseProvider {
       providerId: "google",
       modelId,
       providerModelName: modelName(modelId),
-      params: args.params ?? /* v8 ignore next 1 */ {},
+      params: args.params,
       tools: args.tools,
       format: args.format,
       inputMessages: args.messages,
@@ -213,7 +215,7 @@ export class GoogleProvider extends BaseProvider {
       providerId: "google",
       modelId,
       providerModelName: modelName(modelId),
-      params: args.params ?? /* v8 ignore next 1 */ {},
+      params: args.params,
       tools: args.tools,
       format: args.format,
       inputMessages: args.messages,
@@ -267,7 +269,7 @@ export class GoogleProvider extends BaseProvider {
       providerId: "google",
       modelId,
       providerModelName: modelName(modelId),
-      params: args.params ?? /* v8 ignore next 1 */ {},
+      params: args.params,
       tools: args.tools,
       format: args.format,
       inputMessages: args.messages,
@@ -297,7 +299,7 @@ export class GoogleProvider extends BaseProvider {
    * @returns A Mirascope error instance
    */
   protected override wrapError(e: unknown): Error {
-    if (e instanceof ApiError) {
+    if (e instanceof google().ApiError) {
       const ErrorClass = mapGoogleErrorByStatus(e.status);
       return new ErrorClass(e.message, {
         provider: this.id,

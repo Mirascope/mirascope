@@ -32,7 +32,6 @@ import type { ProviderId } from "@/llm/providers/provider-id";
 import type { Usage } from "@/llm/responses/usage";
 import type { ToolSchema, Tools } from "@/llm/tools";
 
-import { uint8ArrayToBase64 } from "@/llm/content/image";
 import { FeatureNotSupportedError } from "@/llm/exceptions";
 import { ParamHandler } from "@/llm/providers/base";
 import { cacheWriteTokens } from "@/llm/providers/openai/_utils/cache-write";
@@ -129,7 +128,9 @@ function encodeAudio(
  *
  * @throws FeatureNotSupportedError if the document uses a URL source
  */
-function encodeDocument(doc: Document): ChatCompletionContentPart.File {
+function encodeDocument(
+  doc: Document,
+): ChatCompletionContentPart.File | ChatCompletionContentPartText {
   const { source } = doc;
   switch (source.type) {
     case "base64_document_source":
@@ -141,13 +142,7 @@ function encodeDocument(doc: Document): ChatCompletionContentPart.File {
         },
       };
     case "text_document_source":
-      return {
-        type: "file",
-        file: {
-          file_data: `data:${source.mediaType};base64,${uint8ArrayToBase64(new TextEncoder().encode(source.data))}`,
-          filename: "document.txt",
-        },
-      };
+      return { type: "text", text: source.data };
     case "url_document_source":
       throw new FeatureNotSupportedError(
         "url_document_source",

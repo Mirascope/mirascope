@@ -21,15 +21,19 @@ import { user } from "@/llm/messages";
 import { GoogleProvider } from "./provider";
 
 // Mock the Google SDK
-vi.mock("@google/genai", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@google/genai")>();
+vi.mock("@/optional-dependencies", async () => {
+  const actual = await import("@google/genai");
   return {
-    ...actual,
-    GoogleGenAI: vi.fn().mockImplementation(() => ({
-      models: {
-        generateContent: vi.fn(),
-      },
-    })),
+    google: () => ({
+      ...actual,
+      GoogleGenAI: vi.fn().mockImplementation(function () {
+        return {
+          models: {
+            generateContent: vi.fn(),
+          },
+        };
+      }),
+    }),
   };
 });
 

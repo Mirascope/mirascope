@@ -2,7 +2,7 @@
  * Anthropic provider implementation with routing between standard and beta APIs.
  */
 
-import Anthropic from "@anthropic-ai/sdk";
+import type Anthropic from "@anthropic-ai/sdk";
 
 import type { Context } from "@/llm/context";
 import type { Format } from "@/llm/formatting";
@@ -13,7 +13,7 @@ import type { Tools, ContextTools } from "@/llm/tools";
 
 import { getIncludeThoughts } from "@/llm/providers/_utils";
 import {
-  ANTHROPIC_ERROR_MAP,
+  anthropicErrorMap,
   buildRequestParams,
   decodeResponse,
 } from "@/llm/providers/anthropic/_utils";
@@ -26,6 +26,7 @@ import { Response } from "@/llm/responses";
 import { ContextResponse } from "@/llm/responses/context-response";
 import { ContextStreamResponse } from "@/llm/responses/context-stream-response";
 import { StreamResponse } from "@/llm/responses/stream-response";
+import { anthropic } from "@/optional-dependencies";
 
 /**
  * Determine whether to use the beta API based on format mode or strict tools.
@@ -71,7 +72,7 @@ function shouldUseBeta(
  */
 export class AnthropicProvider extends BaseProvider {
   readonly id = "anthropic" as const;
-  protected readonly errorMap = ANTHROPIC_ERROR_MAP;
+  protected readonly errorMap = anthropicErrorMap();
 
   private readonly client: Anthropic;
   private readonly betaProvider: AnthropicBetaProvider;
@@ -85,6 +86,7 @@ export class AnthropicProvider extends BaseProvider {
    */
   constructor(init: { apiKey?: string; baseURL?: string } = {}) {
     super();
+    const Anthropic = anthropic().default;
     this.client = new Anthropic({
       apiKey: init.apiKey,
       baseURL: init.baseURL,
@@ -148,7 +150,7 @@ export class AnthropicProvider extends BaseProvider {
       providerId: "anthropic",
       modelId,
       providerModelName: modelName(modelId),
-      params: args.params ?? /* v8 ignore next 1 */ {},
+      params: args.params,
       tools: args.tools,
       format: args.format ?? null,
       inputMessages: args.messages,
@@ -209,7 +211,7 @@ export class AnthropicProvider extends BaseProvider {
       providerId: "anthropic",
       modelId,
       providerModelName: modelName(modelId),
-      params: args.params ?? /* v8 ignore next 1 */ {},
+      params: args.params,
       tools: args.tools,
       format: args.format ?? null,
       inputMessages: args.messages,
@@ -280,7 +282,7 @@ export class AnthropicProvider extends BaseProvider {
       providerId: "anthropic",
       modelId,
       providerModelName: modelName(modelId),
-      params: args.params ?? /* v8 ignore next 1 */ {},
+      params: args.params,
       tools: args.tools,
       format: args.format ?? null,
       inputMessages: args.messages,
@@ -348,7 +350,7 @@ export class AnthropicProvider extends BaseProvider {
       providerId: "anthropic",
       modelId,
       providerModelName: modelName(modelId),
-      params: args.params ?? /* v8 ignore next 1 */ {},
+      params: args.params,
       tools: args.tools,
       format: args.format ?? null,
       inputMessages: args.messages,

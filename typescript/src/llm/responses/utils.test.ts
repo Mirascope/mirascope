@@ -246,3 +246,7 @@ describe("parsePartial", () => {
     });
   });
 });
+
+it("extracts JSON before a streaming markdown fence closes", () => {
+  expect(extractSerializedJson("```json\n[1,2]")).toBe("[1,2]");
+});

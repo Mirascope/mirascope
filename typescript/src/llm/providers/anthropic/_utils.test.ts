@@ -7,7 +7,6 @@
 
 import type { Message as AnthropicMessage } from "@anthropic-ai/sdk/resources/messages";
 
-import Anthropic from "@anthropic-ai/sdk";
 import { describe, it, expect, vi } from "vitest";
 
 import type { AssistantMessage } from "@/llm/messages";
@@ -32,10 +31,11 @@ import {
   FORMAT_TOOL_NAME,
   TOOL_MODE_INSTRUCTIONS,
 } from "@/llm/formatting";
-import { user } from "@/llm/messages";
+import { assistant, user } from "@/llm/messages";
 import { encodeToolSchema } from "@/llm/providers/anthropic/_utils";
 import { FinishReason } from "@/llm/responses/finish-reason";
 import { defineTool } from "@/llm/tools";
+import { anthropic } from "@/optional-dependencies";
 
 import {
   buildRequestParams,
@@ -43,9 +43,11 @@ import {
   decodeUsage,
   decodeResponse,
   encodeMessages,
-  ANTHROPIC_ERROR_MAP,
+  anthropicErrorMap,
 } from "./_utils";
 import { buildBetaRequestParams } from "./beta-encode";
+
+const Anthropic = anthropic().default;
 
 describe("decodeUsage", () => {
   it("includes cached tokens in total input usage", () => {
@@ -1283,9 +1285,9 @@ describe("automatic cache control", () => {
   });
 });
 
-describe("ANTHROPIC_ERROR_MAP", () => {
+describe("anthropicErrorMap", () => {
   const mapped = (error: Error) => {
-    for (const [SdkError, MirascopeError] of ANTHROPIC_ERROR_MAP) {
+    for (const [SdkError, MirascopeError] of anthropicErrorMap()) {
       if (error instanceof SdkError) return MirascopeError;
     }
     return undefined;
@@ -1352,9 +1354,9 @@ describe("decodeResponse finish reasons", () => {
   });
 });
 
-describe("ANTHROPIC_ERROR_MAP catch-all", () => {
+describe("anthropicErrorMap catch-all", () => {
   const mapped = (error: Error) => {
-    for (const [SdkError, MirascopeError] of ANTHROPIC_ERROR_MAP) {
+    for (const [SdkError, MirascopeError] of anthropicErrorMap()) {
       if (error instanceof SdkError) return MirascopeError;
     }
     return undefined;
@@ -1395,5 +1397,34 @@ describe("encodeToolSchema definitions", () => {
       required: ["node"],
       $defs,
     });
+  });
+});
+
+it("skips trailing thoughts when assigning cache control", () => {
+  const message = assistant(
+    [
+      { type: "text", text: "visible" },
+      { type: "thought", thought: "hidden" },
+    ],
+    { modelId: null, providerId: null },
+  );
+  const result = encodeMessages([message], "anthropic/claude-haiku-4-5");
+  expect(result.messages[0]?.content).toEqual([
+    { type: "text", text: "visible", cache_control: { type: "ephemeral" } },
+  ]);
+});
+it("omits undefined fields when serializing a response", () => {
+  const { assistantMessage } = decodeResponse(
+    {
+      role: "assistant",
+      content: [{ type: "text", text: "hi", citations: undefined }],
+      usage: { input_tokens: 1, output_tokens: 1 },
+      stop_reason: "end_turn",
+    } as unknown as AnthropicMessage,
+    "anthropic/claude-haiku-4-5",
+  );
+  expect(assistantMessage.rawMessage).toStrictEqual({
+    role: "assistant",
+    content: [{ type: "text", text: "hi" }],
   });
 });

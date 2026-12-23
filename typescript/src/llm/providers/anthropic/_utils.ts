@@ -2,6 +2,7 @@
  * Anthropic-specific utilities for encoding requests and decoding responses.
  */
 
+import type Anthropic from "@anthropic-ai/sdk";
 import type {
   Base64ImageSource as AnthropicBase64ImageSource,
   Base64PDFSource,
@@ -14,8 +15,6 @@ import type {
   URLImageSource as AnthropicURLImageSource,
   URLPDFSource,
 } from "@anthropic-ai/sdk/resources/messages";
-
-import Anthropic from "@anthropic-ai/sdk";
 
 import type {
   AssistantContentPart,
@@ -53,6 +52,7 @@ import { ParamHandler, type ProviderErrorMap } from "@/llm/providers/base";
 import { FinishReason } from "@/llm/responses/finish-reason";
 import { createUsage } from "@/llm/responses/usage";
 import { ProviderTool, isProviderTool, isWebSearchTool } from "@/llm/tools";
+import { anthropic } from "@/optional-dependencies";
 
 /**
  * Default max tokens for Anthropic requests.
@@ -202,21 +202,24 @@ export function computeThinkingBudget(
  * Note: More specific error classes must come before their parent classes
  * since the error map is checked with instanceof in order.
  */
-export const ANTHROPIC_ERROR_MAP: ProviderErrorMap = [
-  [Anthropic.AuthenticationError, AuthenticationError],
-  [Anthropic.PermissionDeniedError, PermissionError],
-  [Anthropic.BadRequestError, BadRequestError],
-  [Anthropic.UnprocessableEntityError, BadRequestError],
-  [Anthropic.NotFoundError, NotFoundError],
-  [Anthropic.ConflictError, BadRequestError],
-  [Anthropic.RateLimitError, RateLimitError],
-  [Anthropic.InternalServerError, ServerError],
-  [Anthropic.APIConnectionTimeoutError, TimeoutError],
-  [Anthropic.APIConnectionError, ConnectionError],
-  [Anthropic.APIError, APIError],
-  // Catch-all for the SDK's non-HTTP errors, as in the Python provider's map.
-  [Anthropic.AnthropicError, ProviderError],
-];
+export function anthropicErrorMap(): ProviderErrorMap {
+  const Anthropic = anthropic().default;
+  return [
+    [Anthropic.AuthenticationError, AuthenticationError],
+    [Anthropic.PermissionDeniedError, PermissionError],
+    [Anthropic.BadRequestError, BadRequestError],
+    [Anthropic.UnprocessableEntityError, BadRequestError],
+    [Anthropic.NotFoundError, NotFoundError],
+    [Anthropic.ConflictError, BadRequestError],
+    [Anthropic.RateLimitError, RateLimitError],
+    [Anthropic.InternalServerError, ServerError],
+    [Anthropic.APIConnectionTimeoutError, TimeoutError],
+    [Anthropic.APIConnectionError, ConnectionError],
+    [Anthropic.APIError, APIError],
+    // Catch-all for the SDK's non-HTTP errors, as in the Python provider's map.
+    [Anthropic.AnthropicError, ProviderError],
+  ];
+}
 
 // ============================================================================
 // Content Part Processing
@@ -292,6 +295,13 @@ function processContentParts(
           "Anthropic does not support audio inputs.",
         );
 
+      case "document":
+        blocks.push({
+          ...encodeDocument(part),
+          ...(shouldAddCache && { cache_control: { type: "ephemeral" } }),
+        });
+        break;
+
       /* v8 ignore start - tool encoding will be tested via e2e */
       case "tool_call":
         blocks.push({
@@ -316,13 +326,6 @@ function processContentParts(
         });
         break;
       /* v8 ignore stop */
-
-      case "document":
-        blocks.push({
-          ...encodeDocument(part),
-          ...(shouldAddCache && { cache_control: { type: "ephemeral" } }),
-        });
-        break;
 
       /* v8 ignore start - encodeThoughtsAsText will be tested via e2e */
       case "thought":

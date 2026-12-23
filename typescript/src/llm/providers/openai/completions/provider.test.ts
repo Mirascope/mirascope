@@ -23,18 +23,20 @@ import { user } from "@/llm/messages";
 import { OpenAICompletionsProvider } from "./provider";
 
 // Mock the OpenAI SDK
-vi.mock("openai", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("openai")>();
+vi.mock("@/optional-dependencies", async () => {
+  const actual = await import("openai");
   const mockCreate = vi.fn();
 
   // Create a mock class that mimics OpenAI client
-  const MockOpenAI = vi.fn().mockImplementation(() => ({
-    chat: {
-      completions: {
-        create: mockCreate,
+  const MockOpenAI = vi.fn().mockImplementation(function () {
+    return {
+      chat: {
+        completions: {
+          create: mockCreate,
+        },
       },
-    },
-  }));
+    };
+  });
 
   // Attach the error classes to the mock
   Object.assign(MockOpenAI, {
@@ -52,8 +54,10 @@ vi.mock("openai", async (importOriginal) => {
   });
 
   return {
-    ...actual,
-    default: MockOpenAI,
+    openai: () => ({
+      ...actual,
+      default: MockOpenAI,
+    }),
   };
 });
 
@@ -135,6 +139,20 @@ describe("OpenAICompletionsProvider", () => {
       });
 
       expect(response.text()).toBe("Hello!");
+    });
+
+    it("sends the full model name for a scoped model id", async () => {
+      mockCreate.mockResolvedValueOnce(mockResponse);
+
+      await provider.call({
+        modelId: "vllm/meta-llama/Llama-3.2-1B-Instruct",
+        messages: [user("Hi")],
+      });
+
+      expect(mockCreate).toHaveBeenCalledOnce();
+      expect(mockCreate.mock.calls[0]![0]).toMatchObject({
+        model: "meta-llama/Llama-3.2-1B-Instruct",
+      });
     });
   });
 

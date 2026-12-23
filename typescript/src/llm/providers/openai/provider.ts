@@ -2,7 +2,7 @@
  * OpenAI provider implementation with routing between Completions and Responses APIs.
  */
 
-import OpenAI from "openai";
+import type OpenAI from "openai";
 
 import type { Context } from "@/llm/context";
 import type { Format } from "@/llm/formatting";
@@ -14,7 +14,7 @@ import type { ContextStreamResponse } from "@/llm/responses/context-stream-respo
 import type { Tools, ContextTools } from "@/llm/tools";
 
 import { BaseProvider } from "@/llm/providers/base";
-import { OPENAI_ERROR_MAP } from "@/llm/providers/openai/_utils/errors";
+import { openaiErrorMap } from "@/llm/providers/openai/_utils/errors";
 import { OpenAICompletionsProvider } from "@/llm/providers/openai/completions/provider";
 import { OPENAI_KNOWN_MODELS } from "@/llm/providers/openai/model-info";
 import { OpenAIResponsesProvider } from "@/llm/providers/openai/responses/provider";
@@ -125,7 +125,7 @@ export function chooseApiMode(
  */
 export class OpenAIProvider extends BaseProvider {
   readonly id = "openai" as const;
-  protected readonly errorMap = OPENAI_ERROR_MAP;
+  protected readonly errorMap = openaiErrorMap();
 
   private readonly completionsProvider: OpenAICompletionsProvider;
   private readonly responsesProvider: OpenAIResponsesProvider;

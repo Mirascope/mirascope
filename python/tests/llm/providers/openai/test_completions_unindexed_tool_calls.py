@@ -4,6 +4,7 @@ from collections.abc import Sequence
 from typing import Any
 from unittest.mock import patch
 
+import pytest
 from openai.types.chat import ChatCompletionChunk
 
 from mirascope import llm
@@ -107,4 +108,22 @@ def test_stream_tool_calls_with_one_reused_index_remain_separate() -> None:
         ("call_paris", '{"city": "Paris"}'),
         ("call_london", '{"city": "London"}'),
         ("call_berlin", '{"city": "Berlin"}'),
+    ]
+
+
+@pytest.mark.parametrize("index", [None, 0])
+def test_stream_interleaved_fragments_use_the_call_id(index: int | None) -> None:
+    """A known id can refer to an earlier call even when the index is ambiguous."""
+    assert stream_tool_calls(
+        [
+            make_chunk([tool_delta("call_paris", "get_weather", '{"city": ', index)]),
+            make_chunk([tool_delta("call_london", "get_weather", '{"city": ', index)]),
+            make_chunk([tool_delta("call_paris", None, '"Paris"', index)]),
+            make_chunk([tool_delta(None, None, "}", index)]),
+            make_chunk([tool_delta("call_london", None, '"London"}', index)]),
+            make_chunk([], finish_reason="tool_calls"),
+        ]
+    ) == [
+        ("call_paris", '{"city": "Paris"}'),
+        ("call_london", '{"city": "London"}'),
     ]

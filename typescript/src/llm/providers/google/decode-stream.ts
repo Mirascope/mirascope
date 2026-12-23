@@ -10,8 +10,6 @@ import type {
   FinishReason as GoogleFinishReasonType,
 } from "@google/genai";
 
-import { FinishReason as GoogleFinishReason } from "@google/genai";
-
 import type { StreamResponseChunk } from "@/llm/responses/chunks";
 import type { Jsonable } from "@/llm/types/jsonable";
 
@@ -33,6 +31,7 @@ import {
   rawMessageChunk,
 } from "@/llm/responses/chunks";
 import { FinishReason } from "@/llm/responses/finish-reason";
+import { google } from "@/optional-dependencies";
 
 /**
  * Default tool ID for Google function calls when no ID is provided.
@@ -233,6 +232,7 @@ export function decodeStreamEvent(
 function decodeFinishReason(
   finishReason: GoogleFinishReasonType | undefined,
 ): FinishReason | null {
+  const { FinishReason: GoogleFinishReason } = google();
   switch (finishReason) {
     case GoogleFinishReason.MAX_TOKENS:
       return FinishReason.MAX_TOKENS;

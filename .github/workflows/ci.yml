@@ -206,6 +206,9 @@ jobs:
       - name: Build package
         run: bun run build
 
+      - name: Test optional dependencies in isolation
+        run: node tests/runtimes/optional-dependencies.mjs
+
       - name: Test Node.js loader
         run: node --import mirascope/loader tests/runtimes/transformer-test.ts
 

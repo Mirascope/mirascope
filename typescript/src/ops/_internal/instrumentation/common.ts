@@ -5,13 +5,7 @@
  * and attaching response data following GenAI semantic conventions.
  */
 
-import {
-  type Span as OtelSpan,
-  SpanKind,
-  SpanStatusCode,
-  trace,
-  context as otelContext,
-} from "@opentelemetry/api";
+import type { Span as OtelSpan } from "otel-api-types";
 
 import type { Format } from "@/llm/formatting";
 import type { Message } from "@/llm/messages";
@@ -24,7 +18,9 @@ import type { BaseToolkit } from "@/llm/tools/toolkit";
 import type { Jsonable } from "@/ops/_internal/types";
 
 import { getTracer } from "@/ops/_internal/configuration";
+import { withActiveSpan } from "@/ops/_internal/spans";
 import { jsonStringify } from "@/ops/_internal/utils";
+import { otel } from "@/optional-dependencies";
 
 /**
  * GenAI semantic convention attribute names.
@@ -112,7 +108,7 @@ export function recordException(span: OtelSpan, error: Error): void {
   if (error.message) {
     span.setAttribute("error.message", error.message);
   }
-  span.setStatus({ code: SpanStatusCode.ERROR, message: error.message });
+  span.setStatus({ code: otel().SpanStatusCode.ERROR, message: error.message });
 }
 
 /**
@@ -171,7 +167,6 @@ function normalizeDroppedValue(value: unknown): Jsonable {
   }
   try {
     return String(value);
-    /* v8 ignore next 3 - defensive: String() very rarely throws */
   } catch {
     return `<${typeof value}>`;
   }
@@ -614,9 +609,9 @@ export function startModelSpan(options: StartModelSpanOptions): SpanContext {
   const span = tracer.startSpan(
     spanName,
     {
-      kind: SpanKind.CLIENT,
+      kind: otel().SpanKind.CLIENT,
     },
-    activate ? otelContext.active() : undefined,
+    activate ? otel().context.active() : undefined,
   );
 
   // Set attributes
@@ -645,5 +640,5 @@ export async function withSpanContext<T>(
     return fn();
   }
 
-  return otelContext.with(trace.setSpan(otelContext.active(), span), fn);
+  return withActiveSpan(span, fn);
 }

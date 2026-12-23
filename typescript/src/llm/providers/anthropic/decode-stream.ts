@@ -5,7 +5,12 @@
  * The standard Anthropic API supports thinking blocks when extended thinking is enabled.
  */
 
-import type { MessageStreamEvent } from "@anthropic-ai/sdk/resources/messages";
+import type {
+  MessageStreamEvent,
+  ServerToolUseBlock,
+  WebSearchToolResultBlock,
+  TextCitation,
+} from "@anthropic-ai/sdk/resources/messages";
 
 import type { StreamResponseChunk } from "@/llm/responses/chunks";
 import type { Jsonable } from "@/llm/types/jsonable";
@@ -33,7 +38,9 @@ import { FinishReason } from "@/llm/responses/finish-reason";
  * Accumulated content block for raw message persistence.
  */
 type AccumulatedBlock =
-  | { type: "text"; text: string }
+  | { type: "text"; text: string; citations?: TextCitation[] }
+  | ServerToolUseBlock
+  | WebSearchToolResultBlock
   | {
       type: "tool_use";
       id: string;
@@ -50,12 +57,7 @@ interface DecodeState {
   /** Index of current content block being streamed */
   currentBlockIndex: number;
   /** Type of current content block */
-  currentBlockType:
-    | "text"
-    | "thinking"
-    | "tool_use"
-    | "redacted_thinking"
-    | null;
+  currentBlockType: AccumulatedBlock["type"] | null;
   /** Whether to include thoughts in output */
   includeThoughts: boolean;
   /** Current block being accumulated */
@@ -136,7 +138,13 @@ export function decodeStreamEvent(
       state.currentBlockIndex = event.index;
       if (event.content_block.type === "text") {
         state.currentBlockType = "text";
-        state.currentBlock = { type: "text", text: event.content_block.text };
+        state.currentBlock = {
+          type: "text",
+          text: event.content_block.text,
+          ...(event.content_block.citations && {
+            citations: [...event.content_block.citations],
+          }),
+        };
         chunks.push(textStart());
         // If there's initial text, emit it
         /* v8 ignore start - initial text in start event is rare */
@@ -179,16 +187,16 @@ export function decodeStreamEvent(
         event.content_block.type === "server_tool_use" ||
         event.content_block.type === "web_search_tool_result"
       ) {
-        // Skip server-side tool content - preserved in raw_message via rawStreamEventChunk
-        state.currentBlockType = null;
-        state.currentBlock = null;
+        state.currentBlockType = event.content_block.type;
+        state.currentBlock = { ...event.content_block };
+        state.accumulatedToolJson = "";
       }
       /* v8 ignore stop */
       break;
 
     case "content_block_delta":
-      /* v8 ignore start - server tool skip will be tested via e2e */
-      // Skip deltas for server-side tool content
+      /* v8 ignore start - ignore deltas for unsupported blocks */
+      // Skip deltas for unsupported blocks
       if (state.currentBlock === null) {
         break;
       }
@@ -220,14 +228,16 @@ export function decodeStreamEvent(
           );
         }
       } else if (event.delta.type === "citations_delta") {
-        // Skip citations delta - preserved in raw_message via rawStreamEventChunk
+        if (state.currentBlock.type === "text") {
+          (state.currentBlock.citations ??= []).push(event.delta.citation);
+        }
       }
       /* v8 ignore stop */
       break;
 
     case "content_block_stop":
-      /* v8 ignore start - server tool skip will be tested via e2e */
-      // Skip stop for server-side tool content
+      /* v8 ignore start - ignore deltas for unsupported blocks */
+      // Skip stop for unsupported blocks
       if (state.currentBlock === null) {
         break;
       }
@@ -236,21 +246,19 @@ export function decodeStreamEvent(
       if (state.currentBlockType === "text") {
         chunks.push(textEnd());
         /* v8 ignore start - tool streaming will be tested via e2e */
-      } else if (state.currentBlockType === "tool_use") {
-        // Parse accumulated JSON and store in block
-        if (state.currentBlock?.type === "tool_use") {
-          try {
-            state.currentBlock.input = state.accumulatedToolJson
-              ? (JSON.parse(state.accumulatedToolJson) as Record<
-                  string,
-                  unknown
-                >)
-              : {};
-          } catch {
-            state.currentBlock.input = {};
-          }
-          chunks.push(toolCallEnd(state.currentBlock.id));
+      } else if (
+        state.currentBlock.type === "tool_use" ||
+        state.currentBlock.type === "server_tool_use"
+      ) {
+        try {
+          state.currentBlock.input = state.accumulatedToolJson
+            ? (JSON.parse(state.accumulatedToolJson) as Record<string, unknown>)
+            : state.currentBlock.input;
+        } catch {
+          state.currentBlock.input = {};
         }
+        if (state.currentBlock.type === "tool_use")
+          chunks.push(toolCallEnd(state.currentBlock.id));
       } else if (
         /* v8 ignore stop */
         state.currentBlockType === "thinking" &&

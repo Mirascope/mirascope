@@ -4,7 +4,7 @@
  * Uses the official @opentelemetry/instrumentation-openai package.
  */
 
-import type { TracerProvider } from "@opentelemetry/api";
+import type { TracerProvider } from "otel-api-types";
 
 import {
   BaseInstrumentation,

@@ -5,23 +5,22 @@
  * and other carriers, supporting multiple propagation formats.
  */
 
-import {
-  propagation,
-  context as otelContext,
-  type Context,
-  type TextMapGetter,
-  type TextMapSetter,
-} from "@opentelemetry/api";
-import {
-  W3CTraceContextPropagator,
-  CompositePropagator,
-} from "@opentelemetry/core";
-import { B3Propagator, B3InjectEncoding } from "@opentelemetry/propagator-b3";
-import { JaegerPropagator } from "@opentelemetry/propagator-jaeger";
+import type { Context, TextMapGetter, TextMapSetter } from "otel-api-types";
 
 import type { PropagatorFormat } from "@/ops/_internal/types";
 
 import { SESSION_HEADER_NAME, currentSession } from "@/ops/_internal/session";
+import { optionalPeer, otel } from "@/optional-dependencies";
+
+const core = optionalPeer<typeof import("@opentelemetry/core")>(
+  "@opentelemetry/core",
+);
+const b3 = optionalPeer<typeof import("@opentelemetry/propagator-b3")>(
+  "@opentelemetry/propagator-b3",
+);
+const jaeger = optionalPeer<typeof import("@opentelemetry/propagator-jaeger")>(
+  "@opentelemetry/propagator-jaeger",
+);
 
 let _propagator: ContextPropagator | null = null;
 
@@ -92,7 +91,7 @@ export class ContextPropagator {
     const propagatorInstance = this.createPropagator(this._format);
 
     if (this.setGlobal) {
-      propagation.setGlobalPropagator(propagatorInstance);
+      otel().propagation.setGlobalPropagator(propagatorInstance);
     }
   }
 
@@ -101,19 +100,24 @@ export class ContextPropagator {
    */
   private createPropagator(format: PropagatorFormat) {
     switch (format) {
-      case "tracecontext":
-        return new W3CTraceContextPropagator();
       case "b3":
+      case "b3multi": {
+        const { B3Propagator, B3InjectEncoding } = b3();
         return new B3Propagator({
-          injectEncoding: B3InjectEncoding.SINGLE_HEADER,
+          injectEncoding:
+            format === "b3"
+              ? B3InjectEncoding.SINGLE_HEADER
+              : B3InjectEncoding.MULTI_HEADER,
         });
-      case "b3multi":
-        return new B3Propagator({
-          injectEncoding: B3InjectEncoding.MULTI_HEADER,
-        });
-      case "jaeger":
+      }
+      case "jaeger": {
+        const { JaegerPropagator } = jaeger();
         return new JaegerPropagator();
-      case "composite":
+      }
+      case "composite": {
+        const { CompositePropagator, W3CTraceContextPropagator } = core();
+        const { B3Propagator } = b3();
+        const { JaegerPropagator } = jaeger();
         return new CompositePropagator({
           propagators: [
             new W3CTraceContextPropagator(),
@@ -121,8 +125,11 @@ export class ContextPropagator {
             new JaegerPropagator(),
           ],
         });
-      default:
+      }
+      default: {
+        const { W3CTraceContextPropagator } = core();
         return new W3CTraceContextPropagator();
+      }
     }
   }
 
@@ -140,7 +147,11 @@ export class ContextPropagator {
    * @returns The extracted OpenTelemetry context.
    */
   extractContext(carrier: Record<string, string | string[]>): Context {
-    return propagation.extract(otelContext.active(), carrier, headerGetter);
+    return otel().propagation.extract(
+      otel().context.active(),
+      carrier,
+      headerGetter,
+    );
   }
 
   /**
@@ -152,7 +163,11 @@ export class ContextPropagator {
    * @param context - Optional context to inject. Defaults to active context.
    */
   injectContext(carrier: Record<string, string>, context?: Context): void {
-    propagation.inject(context ?? otelContext.active(), carrier, headerSetter);
+    otel().propagation.inject(
+      context ?? otel().context.active(),
+      carrier,
+      headerSetter,
+    );
 
     // Also inject session ID if available
     const session = currentSession();
@@ -250,5 +265,5 @@ export async function propagatedContext<T>(
   fn: () => T | Promise<T>,
 ): Promise<T> {
   const ctx = extractContext(carrier);
-  return otelContext.with(ctx, () => fn());
+  return otel().context.with(ctx, () => fn());
 }

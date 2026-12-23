@@ -2,7 +2,7 @@
  * OpenAI Responses provider implementation.
  */
 
-import OpenAI from "openai";
+import type OpenAI from "openai";
 
 import type { Context } from "@/llm/context";
 import type { Format } from "@/llm/formatting";
@@ -13,7 +13,7 @@ import type { Tools, ContextTools } from "@/llm/tools";
 
 import { getIncludeThoughts } from "@/llm/providers/_utils";
 import { BaseProvider } from "@/llm/providers/base";
-import { OPENAI_ERROR_MAP } from "@/llm/providers/openai/_utils/errors";
+import { openaiErrorMap } from "@/llm/providers/openai/_utils/errors";
 import { modelName } from "@/llm/providers/openai/model-id";
 import {
   buildRequestParams,
@@ -24,6 +24,7 @@ import { Response } from "@/llm/responses";
 import { ContextResponse } from "@/llm/responses/context-response";
 import { ContextStreamResponse } from "@/llm/responses/context-stream-response";
 import { StreamResponse } from "@/llm/responses/stream-response";
+import { openai } from "@/optional-dependencies";
 
 /**
  * Provider for the OpenAI Responses API.
@@ -43,7 +44,7 @@ import { StreamResponse } from "@/llm/responses/stream-response";
  */
 export class OpenAIResponsesProvider extends BaseProvider {
   readonly id: string = "openai";
-  protected readonly errorMap = OPENAI_ERROR_MAP;
+  protected readonly errorMap = openaiErrorMap();
 
   private readonly client: OpenAI;
 
@@ -56,6 +57,7 @@ export class OpenAIResponsesProvider extends BaseProvider {
    */
   constructor(init: { apiKey?: string; baseURL?: string } = {}) {
     super();
+    const OpenAI = openai().default;
     this.client = new OpenAI({
       apiKey: init.apiKey,
       baseURL: init.baseURL,
@@ -109,7 +111,7 @@ export class OpenAIResponsesProvider extends BaseProvider {
       providerId: this.id,
       modelId: args.modelId,
       providerModelName: modelName(modelIdTyped, "responses"),
-      params: args.params ?? /* v8 ignore next 1 */ {},
+      params: args.params,
       tools: args.tools,
       format: args.format,
       inputMessages: args.messages,
@@ -159,7 +161,7 @@ export class OpenAIResponsesProvider extends BaseProvider {
       providerId: this.id,
       modelId: args.modelId,
       providerModelName: modelName(modelIdTyped, "responses"),
-      params: args.params ?? /* v8 ignore next 1 */ {},
+      params: args.params,
       tools: args.tools,
       format: args.format,
       inputMessages: args.messages,
@@ -215,7 +217,7 @@ export class OpenAIResponsesProvider extends BaseProvider {
       providerId: this.id,
       modelId: args.modelId,
       providerModelName: modelName(modelIdTyped, "responses"),
-      params: args.params ?? /* v8 ignore next 1 */ {},
+      params: args.params,
       tools: args.tools,
       format: args.format,
       inputMessages: args.messages,
@@ -271,7 +273,7 @@ export class OpenAIResponsesProvider extends BaseProvider {
       providerId: this.id,
       modelId: args.modelId,
       providerModelName: modelName(modelIdTyped, "responses"),
-      params: args.params ?? /* v8 ignore next 1 */ {},
+      params: args.params,
       tools: args.tools,
       format: args.format,
       inputMessages: args.messages,

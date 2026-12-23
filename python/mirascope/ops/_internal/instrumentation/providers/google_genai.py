@@ -4,19 +4,25 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from opentelemetry.instrumentation.google_genai import GoogleGenAiSdkInstrumentor
-
 from .base import BaseInstrumentation, ContentCaptureMode
 
 if TYPE_CHECKING:
+    from opentelemetry.instrumentation.google_genai import GoogleGenAiSdkInstrumentor
     from opentelemetry.trace import TracerProvider
 
 
-class GoogleGenAIInstrumentation(BaseInstrumentation[GoogleGenAiSdkInstrumentor]):
+class GoogleGenAIInstrumentation(BaseInstrumentation["GoogleGenAiSdkInstrumentor"]):
     """Manages OpenTelemetry instrumentation lifecycle for the Google GenAI SDK."""
+
+    _provider_extra = "google"
 
     def _create_instrumentor(self) -> GoogleGenAiSdkInstrumentor:
         """Create a new Google GenAI instrumentor instance."""
+        # This instrumentor imports the optional provider SDK.
+        from opentelemetry.instrumentation.google_genai import (
+            GoogleGenAiSdkInstrumentor,
+        )
+
         return GoogleGenAiSdkInstrumentor()
 
     def _configure_capture_content(self, capture_content: ContentCaptureMode) -> None:

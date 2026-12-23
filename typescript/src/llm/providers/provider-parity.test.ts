@@ -1,11 +1,17 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type { Message } from "@/llm/messages";
+
 import { user } from "@/llm/messages";
 import {
   getProviderForModel,
   registerProvider,
   resetProviderRegistry,
 } from "@/llm/providers/registry";
+
+import { encodeMessages as googleMessages } from "./google/_utils";
+import { encodeMessages as completionMessages } from "./openai/completions/_utils";
+import { encodeMessages as responseMessages } from "./openai/responses/_utils";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -161,4 +167,15 @@ describe("Python-compatible HTTP providers", () => {
     expect(String(url)).toBe("https://api.x.ai/v1/responses");
     expect(JSON.parse(String(init.body)).model).toBe("grok-4");
   });
+});
+
+it("never promotes a message with an unrecognized role to assistant", () => {
+  const messages = [
+    { role: "unknown", content: [{ type: "text", text: "untrusted" }] },
+  ] as unknown as Message[];
+  expect(googleMessages(messages, "google/gemini-2.5-flash").contents).toEqual(
+    [],
+  );
+  expect(completionMessages(messages)).toEqual([]);
+  expect(responseMessages(messages, "openai/gpt-4o")).toEqual([]);
 });

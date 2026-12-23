@@ -34,10 +34,11 @@ import { FinishReason } from "@/llm/responses/finish-reason";
 interface DecodeState {
   /** Current content type being streamed */
   currentContentType: "text" | "tool_call" | null;
-  /** Open tool calls by slot (id of each call that has started) */
-  currentTools: Map<number, string>;
-  /** Maps the provider's tool call index to its slot in `currentTools` */
-  indexSlots: Map<number, number>;
+  /** Calls stay open until the stream moves to text or finishes. */
+  currentTools: Set<string>;
+  /** Most recent call at each provider index, which may be reused. */
+  indexIds: Map<number, string>;
+  lastId: string | undefined;
   /** Whether a refusal was encountered */
   refusalEncountered: boolean;
 }
@@ -48,8 +49,9 @@ interface DecodeState {
 export function createDecodeState(): DecodeState {
   return {
     currentContentType: null,
-    currentTools: new Map(),
-    indexSlots: new Map(),
+    currentTools: new Set(),
+    indexIds: new Map(),
+    lastId: undefined,
     refusalEncountered: false,
   };
 }
@@ -110,7 +112,8 @@ export function decodeStreamEvent(
         chunks.push(toolCallEnd(openId));
       }
       state.currentTools.clear();
-      state.indexSlots.clear();
+      state.indexIds.clear();
+      state.lastId = undefined;
       state.currentContentType = null;
     }
     if (state.currentContentType === null) {
@@ -130,62 +133,20 @@ export function decodeStreamEvent(
     state.currentContentType = "tool_call";
 
     for (const toolCallDelta of delta.tool_calls) {
-      const latest = Math.max(-1, ...state.currentTools.keys());
-      const knownId = (slot: number) => state.currentTools.get(slot);
-      let slot: number;
-      if (toolCallDelta.index !== undefined) {
-        // Some servers reuse one index for several calls; a different id on a
-        // known index starts a new call. Calls may also interleave by index.
-        const mapped = state.indexSlots.get(toolCallDelta.index);
-        if (mapped === undefined) {
-          slot = state.currentTools.has(toolCallDelta.index)
-            ? latest + 1
-            : toolCallDelta.index;
-        } else if (
-          toolCallDelta.id &&
-          knownId(mapped) !== undefined &&
-          toolCallDelta.id !== knownId(mapped)
-        ) {
-          slot = latest + 1;
-        } else {
-          slot = mapped;
-        }
-        state.indexSlots.set(toolCallDelta.index, slot);
-      } else if (latest < 0) {
-        // Gemini's OpenAI-compatible stream omits index. A new id starts the
-        // next call; fragments without an id continue the latest call.
-        slot = 0;
-      } else if (toolCallDelta.id && toolCallDelta.id !== knownId(latest)) {
-        slot = latest + 1;
-      } else {
-        slot = latest;
-      }
-
-      let currentToolId = state.currentTools.get(slot);
-      if (currentToolId === undefined) {
+      // IDs disambiguate interleaved calls even when a provider reuses or
+      // omits the index. An anonymous fragment continues the last active call.
+      const { id, index } = toolCallDelta;
+      const currentToolId =
+        id || (index === undefined ? state.lastId : state.indexIds.get(index));
+      if (!currentToolId) throw new Error("Missing id for streamed tool call");
+      if (!state.currentTools.has(currentToolId)) {
         const name = toolCallDelta.function?.name;
-        const toolId = toolCallDelta.id;
-        /* v8 ignore start - defensive check for malformed streams */
-        if (!name) {
-          throw new Error(`Missing name for tool call at index ${slot}`);
-        }
-        if (!toolId) {
-          throw new Error(`Missing id for tool call at index ${slot}`);
-        }
-        /* v8 ignore stop */
-
-        // Without an index nothing can interleave, so the previous call is done
-        if (toolCallDelta.index === undefined) {
-          for (const openId of state.currentTools.values()) {
-            chunks.push(toolCallEnd(openId));
-          }
-          state.currentTools.clear();
-          state.indexSlots.clear();
-        }
-        state.currentTools.set(slot, toolId);
-        currentToolId = toolId;
-        chunks.push(toolCallStart(toolId, name));
+        if (!name) throw new Error("Missing name for streamed tool call");
+        state.currentTools.add(currentToolId);
+        chunks.push(toolCallStart(currentToolId, name));
       }
+      if (index !== undefined) state.indexIds.set(index, currentToolId);
+      state.lastId = currentToolId;
 
       // Emit tool call argument chunk if present
       if (toolCallDelta.function?.arguments) {
@@ -205,7 +166,8 @@ export function decodeStreamEvent(
         chunks.push(toolCallEnd(openId));
       }
       state.currentTools.clear();
-      state.indexSlots.clear();
+      state.indexIds.clear();
+      state.lastId = undefined;
       /* v8 ignore start - defensive check for unknown content types */
     } else if (state.currentContentType !== null) {
       throw new Error("Unexpected content type");
@@ -234,18 +196,10 @@ function decodeFinishReason(
   switch (finishReason) {
     case "length":
       return FinishReason.MAX_TOKENS;
-    /* v8 ignore start - content_filter is a rare edge case */
     case "content_filter":
       return FinishReason.REFUSAL;
-    /* v8 ignore stop */
-    case "stop":
-    case "tool_calls":
-    case "function_call":
-      return null; // Normal completion
-    /* v8 ignore start - exhaustive switch default */
     default:
-      return null;
-    /* v8 ignore stop */
+      return null; // Normal completion
   }
 }
 

@@ -155,7 +155,7 @@ export abstract class RootResponse<F = unknown> {
         parts.push(part.text);
       } else if (part.type === "tool_call") {
         parts.push(`**ToolCall (${part.name}):** ${part.args}`);
-      } else if (part.type === "thought") {
+      } else {
         const indented = part.thought
           .split("\n")
           .map((line) => `  ${line}`)

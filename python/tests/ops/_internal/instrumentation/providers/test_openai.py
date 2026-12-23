@@ -26,7 +26,7 @@ def reset_instrumentation() -> Generator[None, None, None]:
 def mock_openai_instrumentor() -> Generator[MagicMock, None, None]:
     """Mock the OpenAIInstrumentor class."""
     with patch(
-        "mirascope.ops._internal.instrumentation.providers.openai.OpenAIInstrumentor"
+        "opentelemetry.instrumentation.openai_v2.OpenAIInstrumentor"
     ) as mock_cls:
         mock_instance = MagicMock()
         mock_cls.return_value = mock_instance
@@ -121,7 +121,7 @@ def test_instrument_openai_restores_env_on_exception(
     monkeypatch.delenv("OTEL_SEMCONV_STABILITY_OPT_IN", raising=False)
 
     with patch(
-        "mirascope.ops._internal.instrumentation.providers.openai.OpenAIInstrumentor"
+        "opentelemetry.instrumentation.openai_v2.OpenAIInstrumentor"
     ) as mock_cls:
         mock_instance = MagicMock()
         mock_instance.instrument.side_effect = RuntimeError("Instrumentation failed")
@@ -147,7 +147,7 @@ def test_instrument_openai_restores_existing_env_values(
     monkeypatch.setenv("OTEL_SEMCONV_STABILITY_OPT_IN", "original_semconv")
 
     with patch(
-        "mirascope.ops._internal.instrumentation.providers.openai.OpenAIInstrumentor"
+        "opentelemetry.instrumentation.openai_v2.OpenAIInstrumentor"
     ) as mock_cls:
         mock_instance = MagicMock()
         mock_cls.return_value = mock_instance

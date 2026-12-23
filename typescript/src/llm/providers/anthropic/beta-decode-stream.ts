@@ -11,6 +11,9 @@
 
 import type {
   BetaRawMessageStreamEvent,
+  BetaServerToolUseBlock,
+  BetaWebSearchToolResultBlock,
+  BetaTextCitation,
   BetaStopReason,
 } from "@anthropic-ai/sdk/resources/beta/messages/messages";
 
@@ -40,7 +43,9 @@ import { FinishReason } from "@/llm/responses/finish-reason";
  * Accumulated content block for raw message persistence.
  */
 type AccumulatedBlock =
-  | { type: "text"; text: string }
+  | { type: "text"; text: string; citations?: BetaTextCitation[] }
+  | BetaServerToolUseBlock
+  | BetaWebSearchToolResultBlock
   | { type: "thinking"; thinking: string; signature: string }
   | { type: "redacted_thinking"; data: string }
   | {
@@ -57,12 +62,7 @@ interface DecodeState {
   /** Index of current content block being streamed */
   currentBlockIndex: number;
   /** Type of current content block */
-  currentBlockType:
-    | "text"
-    | "thinking"
-    | "redacted_thinking"
-    | "tool_use"
-    | null;
+  currentBlockType: AccumulatedBlock["type"] | null;
   /** Whether to include thoughts in output */
   includeThoughts: boolean;
   /** Current block being accumulated */
@@ -142,7 +142,13 @@ export function decodeBetaStreamEvent(
       state.currentBlockIndex = event.index;
       if (event.content_block.type === "text") {
         state.currentBlockType = "text";
-        state.currentBlock = { type: "text", text: event.content_block.text };
+        state.currentBlock = {
+          type: "text",
+          text: event.content_block.text,
+          ...(event.content_block.citations && {
+            citations: [...event.content_block.citations],
+          }),
+        };
         chunks.push(textStart());
         // If there's initial text, emit it
         if (event.content_block.text) {
@@ -177,6 +183,13 @@ export function decodeBetaStreamEvent(
         chunks.push(
           toolCallStart(event.content_block.id, event.content_block.name),
         );
+      } else if (
+        event.content_block.type === "server_tool_use" ||
+        event.content_block.type === "web_search_tool_result"
+      ) {
+        state.currentBlockType = event.content_block.type;
+        state.currentBlock = { ...event.content_block };
+        state.accumulatedToolJson = "";
       }
       break;
 
@@ -206,6 +219,11 @@ export function decodeBetaStreamEvent(
             toolCallChunk(state.currentBlock.id, event.delta.partial_json),
           );
         }
+      } else if (
+        event.delta.type === "citations_delta" &&
+        state.currentBlock?.type === "text"
+      ) {
+        (state.currentBlock.citations ??= []).push(event.delta.citation);
       }
       break;
 
@@ -213,17 +231,18 @@ export function decodeBetaStreamEvent(
       if (state.currentBlockType === "text") {
         chunks.push(textEnd());
       } else if (
-        state.currentBlockType === "tool_use" &&
-        state.currentBlock?.type === "tool_use"
+        state.currentBlock?.type === "tool_use" ||
+        state.currentBlock?.type === "server_tool_use"
       ) {
         try {
           state.currentBlock.input = state.accumulatedToolJson
             ? (JSON.parse(state.accumulatedToolJson) as Record<string, unknown>)
-            : {};
+            : state.currentBlock.input;
         } catch {
           state.currentBlock.input = {};
         }
-        chunks.push(toolCallEnd(state.currentBlock.id));
+        if (state.currentBlock.type === "tool_use")
+          chunks.push(toolCallEnd(state.currentBlock.id));
       } else if (
         state.currentBlockType === "thinking" &&
         state.includeThoughts

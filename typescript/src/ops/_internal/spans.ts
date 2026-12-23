@@ -2,18 +2,18 @@
  * Span management for explicit tracing in the Mirascope ops module.
  */
 
-import {
-  trace,
-  trace as otelTrace,
-  context as otelContext,
-  SpanStatusCode,
-  type Span as OtelSpan,
-  type SpanContext,
-} from "@opentelemetry/api";
+import type { Span as OtelSpan, SpanContext } from "otel-api-types";
 
 import { getTracer } from "@/ops/_internal/configuration";
 import { currentSession } from "@/ops/_internal/session";
 import { jsonStringify } from "@/ops/_internal/utils";
+import { otel } from "@/optional-dependencies";
+
+/** Run a callback with the supplied span as its parent. */
+export function withActiveSpan<T>(span: OtelSpan, fn: () => T): T {
+  const { context, trace } = otel();
+  return context.with(trace.setSpan(context.active(), span), fn);
+}
 
 /**
  * A wrapper around OpenTelemetry spans with convenience methods for logging.
@@ -64,11 +64,12 @@ export class Span {
    */
   start(): this {
     // Use configured tracer if available, otherwise fall back to global tracer
+    const { trace, context: otelContext, isSpanContextValid } = otel();
     const tracer = getTracer() ?? trace.getTracer("mirascope.ops");
     this._span = tracer.startSpan(this._name, undefined, otelContext.active());
 
-    // Check if this is a noop span (no tracer configured)
-    if (this._span.constructor.name === "NonRecordingSpan") {
+    // Unsampled spans still have a valid context to propagate.
+    if (!isSpanContextValid(this._span.spanContext())) {
       this._isNoop = true;
       this._span = null;
     } else {
@@ -185,7 +186,7 @@ export class Span {
   error(message: string, attributes?: Record<string, unknown>): void {
     this.event("error", { level: "error", message, ...attributes });
     if (this._span && !this._finished) {
-      this._span.setStatus({ code: SpanStatusCode.ERROR, message });
+      this._span.setStatus({ code: otel().SpanStatusCode.ERROR, message });
     }
   }
 
@@ -198,7 +199,7 @@ export class Span {
   critical(message: string, attributes?: Record<string, unknown>): void {
     this.event("critical", { level: "critical", message, ...attributes });
     if (this._span && !this._finished) {
-      this._span.setStatus({ code: SpanStatusCode.ERROR, message });
+      this._span.setStatus({ code: otel().SpanStatusCode.ERROR, message });
     }
   }
 
@@ -214,7 +215,7 @@ export class Span {
     if (this._span && !this._finished) {
       this._span.recordException(error);
       this._span.setStatus({
-        code: SpanStatusCode.ERROR,
+        code: otel().SpanStatusCode.ERROR,
         message: error.message,
       });
     }
@@ -329,11 +330,6 @@ export async function span<T>(
 
   // Run within the span's context so child spans are properly linked
   /* v8 ignore start - ternary branch with no-tracer case difficult to test */
-  return otelSpan
-    ? otelContext.with(
-        otelTrace.setSpan(otelContext.active(), otelSpan),
-        execute,
-      )
-    : execute();
+  return otelSpan ? withActiveSpan(otelSpan, execute) : execute();
   /* v8 ignore end */
 }

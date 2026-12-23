@@ -1,6 +1,7 @@
 import { trace } from "@opentelemetry/api";
 import {
   NodeTracerProvider,
+  AlwaysOffSampler,
   SimpleSpanProcessor,
   InMemorySpanExporter,
 } from "@opentelemetry/sdk-trace-node";
@@ -296,6 +297,33 @@ describe("spans", () => {
       });
     });
 
+    it("records an event without attributes and ignores errors after finish", () => {
+      const s = new Span("example").start();
+      s.event("ready");
+      s.finish();
+      s.critical("late");
+      s.recordException(new Error("late"));
+      expect(exporter.getFinishedSpans()[0]!.events.map((e) => e.name)).toEqual(
+        ["ready"],
+      );
+    });
+    it("propagates unsampled spans without exporting them", async () => {
+      await provider.shutdown();
+      trace.disable();
+      provider = new NodeTracerProvider({
+        sampler: new AlwaysOffSampler(),
+        spanProcessors: [new SimpleSpanProcessor(exporter)],
+      });
+      trace.setGlobalTracerProvider(provider);
+      const s = new Span("unsampled").start();
+      expect(s.isNoop).toBe(false);
+      expect(s.otelSpan?.isRecording()).toBe(false);
+      expect(s.spanContext?.traceFlags).toBe(0);
+      expect(s.traceId).toMatch(/^[0-9a-f]{32}$/);
+      expect(s.spanId).toMatch(/^[0-9a-f]{16}$/);
+      s.finish();
+      expect(exporter.getFinishedSpans()).toEqual([]);
+    });
     describe("noop span behavior", () => {
       it("should create noop span when no tracer is configured", async () => {
         // Shutdown the provider to simulate no tracer configured

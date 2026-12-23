@@ -349,6 +349,15 @@ describe("RetryModel contextStream", () => {
     expect(text.join("")).toBe("mock response");
   });
 
+  it("does not reset a context stream after a non-retryable error", async () => {
+    const error = new Error("not retryable");
+    mockProvider.setStreamExceptions([error]);
+    const response = await retryModel("mock/test-model", {
+      maxRetries: 2,
+    }).contextStream(createContext({}), "Hello");
+    await expect(response.consume()).rejects.toBe(error);
+    expect(response.retryFailures).toEqual([]);
+  });
   it("propagates non-retryable replacement context stream errors", async () => {
     mockProvider.setStreamExceptions([SERVER_ERROR]);
     const response = await retryModel("mock/test-model", {
@@ -409,6 +418,22 @@ describe("RetryStreamResponse.executeTools", () => {
     teardownMockProvider();
   });
 
+  it("executes the returned tool calls through the toolkit", async () => {
+    const response = await retryModel("mock/test-model", {
+      maxRetries: 1,
+    }).stream("Hello");
+    await response.consume();
+    const call = {
+      type: "tool_call" as const,
+      id: "call1",
+      name: "lookup",
+      args: "{}",
+    };
+    Object.defineProperty(response, "toolCalls", { value: [call] });
+    const execute = vi.spyOn(response.toolkit, "execute");
+    await response.executeTools();
+    expect(execute).toHaveBeenCalledWith(call);
+  });
   it("returns empty array when no tools", async () => {
     const model = retryModel("mock/test-model", { maxRetries: 3 });
     const response = await model.stream("Hello");

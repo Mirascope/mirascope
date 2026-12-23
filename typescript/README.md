@@ -14,12 +14,17 @@ Python SDK.
 ## Installation
 
 ```bash
-# Using bun
-bun add mirascope@alpha
-
-# Using npm
-npm install mirascope@alpha
+# For the Anthropic quickstart below
+bun add mirascope@alpha @anthropic-ai/sdk
+# or
+npm install mirascope@alpha @anthropic-ai/sdk
 ```
+
+Install only the SDKs you use. OpenAI and OpenAI-compatible providers use
+`openai`, Google uses `@google/genai`, and Anthropic uses `@anthropic-ai/sdk`.
+You can import Mirascope and define tools and models without installing a
+provider. Tracing uses `@opentelemetry/api` and a tracer provider such as
+`@opentelemetry/sdk-trace-node`.
 
 ## Quickstart
 

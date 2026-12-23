@@ -404,8 +404,13 @@ function createFormat<T>(options: CreateFormatOptions<T>): Format<T> {
       }`;
 
       // Get all property keys as required
-      /* v8 ignore next */ // properties always exists in valid JSON schemas
-      const properties = schema.properties ?? {};
+      // Some schema generators represent the root itself as a local reference.
+      const ref = "$ref" in schema ? schema.$ref : undefined;
+      const root =
+        typeof ref === "string" && ref.startsWith("#/$defs/")
+          ? schema.$defs?.[ref.slice("#/$defs/".length)]
+          : undefined;
+      const properties = schema.properties ?? root?.properties ?? {};
       const required = Object.keys(properties);
 
       // Build parameters object - include $defs if present

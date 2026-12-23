@@ -13,22 +13,24 @@ import { user } from "@/llm/messages";
 import { OpenAIProvider, chooseApiMode } from "./provider";
 
 // Mock the OpenAI SDK
-vi.mock("openai", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("openai")>();
+vi.mock("@/optional-dependencies", async () => {
+  const actual = await import("openai");
   const mockCompletionsCreate = vi.fn();
   const mockResponsesCreate = vi.fn();
 
   // Create a mock class that mimics OpenAI client
-  const MockOpenAI = vi.fn().mockImplementation(() => ({
-    chat: {
-      completions: {
-        create: mockCompletionsCreate,
+  const MockOpenAI = vi.fn().mockImplementation(function () {
+    return {
+      chat: {
+        completions: {
+          create: mockCompletionsCreate,
+        },
       },
-    },
-    responses: {
-      create: mockResponsesCreate,
-    },
-  }));
+      responses: {
+        create: mockResponsesCreate,
+      },
+    };
+  });
 
   // Attach the error classes to the mock
   Object.assign(MockOpenAI, {
@@ -46,8 +48,10 @@ vi.mock("openai", async (importOriginal) => {
   });
 
   return {
-    ...actual,
-    default: MockOpenAI,
+    openai: () => ({
+      ...actual,
+      default: MockOpenAI,
+    }),
   };
 });
 

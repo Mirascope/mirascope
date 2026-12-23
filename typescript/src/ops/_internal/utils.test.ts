@@ -190,3 +190,10 @@ describe("utils", () => {
     });
   });
 });
+
+it("uses positional labels for destructured parameters", () => {
+  const fn = ({ name }: { name: string }) => name;
+  expect(extractArguments(fn, [{ name: "Ada" }]).argValues).toEqual({
+    arg0: { name: "Ada" },
+  });
+});

@@ -1,9 +1,10 @@
+import { describe, it, expect } from "vitest";
 /**
  * Tests for Format class and utilities.
  */
-
-import { describe, it, expect } from "vitest";
 import { z } from "zod";
+
+import type { ToolParameterSchema } from "@/llm/tools/tool-schema";
 
 import type { FormatSpec } from "./types";
 
@@ -557,5 +558,40 @@ describe("resolveFormat", () => {
     expect(() => resolveFormat(spec, "tool")).toThrow(
       "Format specification is missing __schema",
     );
+  });
+});
+
+it("builds an empty tool for a schema without declared properties", () => {
+  const schema = {
+    type: "object",
+    required: [],
+    additionalProperties: false,
+  } as unknown as ToolParameterSchema;
+  expect(
+    defineFormat({ mode: "tool", __schema: schema }).createToolSchema()
+      .parameters.properties,
+  ).toEqual({});
+});
+
+it("retains the referenced root fields and definitions for recursive tools", () => {
+  const properties = {
+    name: { type: "string" },
+    children: { type: "array", items: { $ref: "#/$defs/Node" } },
+  };
+  const $defs = { Node: { type: "object", properties } };
+  const schema = {
+    $ref: "#/$defs/Node",
+    $defs,
+  } as unknown as ToolParameterSchema;
+  const tool = defineFormat({
+    mode: "tool",
+    __schema: schema,
+  }).createToolSchema();
+  expect(tool.parameters).toEqual({
+    type: "object",
+    properties,
+    required: ["name", "children"],
+    additionalProperties: false,
+    $defs,
   });
 });

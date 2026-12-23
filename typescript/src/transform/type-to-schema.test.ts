@@ -473,3 +473,16 @@ describe("JSDoc extraction", () => {
     expect(schema.properties.count?.description).toBe("Optional count");
   });
 });
+
+it("uses a finite definition for repeated recursive fields", () => {
+  const { type, checker } = getTypeFromSource(
+    "type TestType = { label: string; left: TestType; right: TestType }",
+  );
+  const schema = typeToToolParameterSchema(type, checker);
+  expect(schema.properties).toEqual({
+    label: { type: "string" },
+    left: { $ref: "#/$defs/Recursive0" },
+    right: { $ref: "#/$defs/Recursive0" },
+  });
+  expect(schema.$defs?.["Recursive0"]?.properties).toEqual(schema.properties);
+});

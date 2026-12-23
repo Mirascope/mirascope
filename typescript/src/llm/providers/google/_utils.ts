@@ -14,12 +14,6 @@ import type {
   FinishReason as GoogleFinishReasonType,
 } from "@google/genai";
 
-import {
-  ApiError,
-  FinishReason as GoogleFinishReason,
-  ThinkingLevel as GoogleThinkingLevel,
-} from "@google/genai";
-
 import type {
   AssistantContentPart,
   Audio,
@@ -54,9 +48,11 @@ import {
 } from "@/llm/exceptions";
 import { ParamHandler, type ProviderErrorMap } from "@/llm/providers/base";
 import { modelName } from "@/llm/providers/google/model-id";
+import { MODELS_WITHOUT_STRUCTURED_OUTPUT_AND_TOOLS_SUPPORT } from "@/llm/providers/google/model-info";
 import { FinishReason } from "@/llm/responses/finish-reason";
 import { createUsage } from "@/llm/responses/usage";
 import { ProviderTool, isProviderTool, isWebSearchTool } from "@/llm/tools";
+import { google } from "@/optional-dependencies";
 
 /**
  * Default tool ID for Google function calls when no ID is provided.
@@ -68,7 +64,9 @@ const UNKNOWN_TOOL_ID = "google_unknown_tool_id";
  * Error mapping from Google SDK exceptions to Mirascope error types.
  * Google SDK uses a single ApiError class with status codes.
  */
-export const GOOGLE_ERROR_MAP: ProviderErrorMap = [[ApiError, APIError]];
+export function googleErrorMap(): ProviderErrorMap {
+  return [[google().ApiError, APIError]];
+}
 
 /**
  * Map Google error status codes to specific Mirascope error types.
@@ -195,6 +193,10 @@ function processContentParts(
         parts.push(encodeAudio(part));
         break;
 
+      case "document":
+        parts.push(encodeDocument(part));
+        break;
+
       /* v8 ignore start - tool encoding will be tested via e2e */
       case "tool_call":
         parts.push({
@@ -225,10 +227,6 @@ function processContentParts(
         break;
       }
       /* v8 ignore stop */
-
-      case "document":
-        parts.push(encodeDocument(part));
-        break;
 
       /* v8 ignore start - thought encoding will be tested via e2e */
 
@@ -273,15 +271,15 @@ const THINKING_LEVEL_TO_BUDGET_MULTIPLIER: Record<
  */
 const THINKING_LEVEL_FOR_GEMINI_3_PRO: Record<
   ThinkingLevel,
-  GoogleThinkingLevel
+  keyof typeof import("@google/genai").ThinkingLevel
 > = {
-  default: GoogleThinkingLevel.THINKING_LEVEL_UNSPECIFIED,
-  none: GoogleThinkingLevel.LOW,
-  minimal: GoogleThinkingLevel.LOW,
-  low: GoogleThinkingLevel.LOW,
-  medium: GoogleThinkingLevel.HIGH,
-  high: GoogleThinkingLevel.HIGH,
-  max: GoogleThinkingLevel.HIGH,
+  default: "THINKING_LEVEL_UNSPECIFIED",
+  none: "LOW",
+  minimal: "LOW",
+  low: "LOW",
+  medium: "HIGH",
+  high: "HIGH",
+  max: "HIGH",
 };
 
 /**
@@ -289,15 +287,15 @@ const THINKING_LEVEL_FOR_GEMINI_3_PRO: Record<
  */
 const THINKING_LEVEL_FOR_GEMINI_3_FLASH: Record<
   ThinkingLevel,
-  GoogleThinkingLevel
+  keyof typeof import("@google/genai").ThinkingLevel
 > = {
-  default: GoogleThinkingLevel.THINKING_LEVEL_UNSPECIFIED,
-  none: GoogleThinkingLevel.MINIMAL,
-  minimal: GoogleThinkingLevel.MINIMAL,
-  low: GoogleThinkingLevel.LOW,
-  medium: GoogleThinkingLevel.MEDIUM,
-  high: GoogleThinkingLevel.HIGH,
-  max: GoogleThinkingLevel.HIGH,
+  default: "THINKING_LEVEL_UNSPECIFIED",
+  none: "MINIMAL",
+  minimal: "MINIMAL",
+  low: "LOW",
+  medium: "MEDIUM",
+  high: "HIGH",
+  max: "HIGH",
 };
 
 /**
@@ -326,12 +324,14 @@ export function computeGoogleThinkingConfig(
     modelId.includes("gemini-3-flash") ||
     modelId.includes("gemini-3.0-flash")
   ) {
-    result.thinkingLevel = THINKING_LEVEL_FOR_GEMINI_3_FLASH[level];
+    result.thinkingLevel =
+      google().ThinkingLevel[THINKING_LEVEL_FOR_GEMINI_3_FLASH[level]];
   } else if (
     modelId.includes("gemini-3-pro") ||
     modelId.includes("gemini-3.0-pro")
   ) {
-    result.thinkingLevel = THINKING_LEVEL_FOR_GEMINI_3_PRO[level];
+    result.thinkingLevel =
+      google().ThinkingLevel[THINKING_LEVEL_FOR_GEMINI_3_PRO[level]];
   } else {
     // Gemini 2.5 and earlier use thinking_budget
     if (level === "default") {
@@ -474,6 +474,24 @@ export function buildRequestParams(
     const config: GenerateContentConfig = {
       maxOutputTokens: maxTokens,
     };
+
+    if (format?.mode === "strict") {
+      if (
+        tools?.length &&
+        MODELS_WITHOUT_STRUCTURED_OUTPUT_AND_TOOLS_SUPPORT.has(
+          modelName(modelId),
+        )
+      ) {
+        throw new FeatureNotSupportedError(
+          "strict formatting with tools",
+          "google",
+          modelId,
+        );
+      }
+      // Keep JSON Schema references intact instead of expanding recursive models.
+      config.responseMimeType = "application/json";
+      config.responseJsonSchema = structuredClone(format.schema);
+    }
 
     // Start with system instruction from messages
     let systemPrompt = systemInstruction;
@@ -721,10 +739,10 @@ function decodeContent(
 function decodeFinishReason(
   finishReason: GoogleFinishReasonType | undefined,
 ): FinishReason | null {
+  const { FinishReason: GoogleFinishReason } = google();
   switch (finishReason) {
     case GoogleFinishReason.MAX_TOKENS:
       return FinishReason.MAX_TOKENS;
-    /* v8 ignore next 6 - refusal reasons can't be reliably triggered in e2e tests */
     case GoogleFinishReason.SAFETY:
     case GoogleFinishReason.RECITATION:
     case GoogleFinishReason.BLOCKLIST:

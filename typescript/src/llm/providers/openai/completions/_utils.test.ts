@@ -651,80 +651,26 @@ describe("document encoding", () => {
     });
   });
 
-  it("encodes text document source as file", () => {
-    const doc: Document = {
-      type: "document",
-      source: {
-        type: "text_document_source",
-        data: "Hello, world!",
-        mediaType: "text/plain",
-      },
-    };
-    const messages = [user(["Read this", doc])];
-
-    const params = buildRequestParams("openai/gpt-4o:completions", messages);
-
-    const content = (params.messages[0] as { content: unknown[] }).content;
-    expect(content).toHaveLength(2);
-    expect(content[1]).toEqual({
-      type: "file",
-      file: {
-        file_data: `data:text/plain;base64,${btoa("Hello, world!")}`,
-        filename: "document.txt",
-      },
-    });
-  });
-
-  it("encodes Latin-1 text document source as UTF-8 base64 file", () => {
-    const text = "Café résumé";
-    const doc: Document = {
-      type: "document",
-      source: {
-        type: "text_document_source",
-        data: text,
-        mediaType: "text/plain",
-      },
-    };
-    const messages = [user(["Read this", doc])];
-
-    const params = buildRequestParams("openai/gpt-4o:completions", messages);
-
-    const content = (params.messages[0] as { content: unknown[] }).content;
-    expect(content).toHaveLength(2);
-    expect(content[1]).toEqual({
-      type: "file",
-      file: {
-        file_data: `data:text/plain;base64,${Buffer.from(text, "utf-8").toString("base64")}`,
-        filename: "document.txt",
-      },
-    });
-  });
-
-  it("encodes non-Latin1 Unicode text document source as UTF-8 base64 file", () => {
-    const text = "Hello 日本語 🚀";
-    const doc: Document = {
-      type: "document",
-      source: {
-        type: "text_document_source",
-        data: text,
-        mediaType: "text/plain",
-      },
-    };
-    const messages = [user(["Read this", doc])];
-
-    const params = buildRequestParams("openai/gpt-4o:completions", messages);
-
-    const content = (params.messages[0] as { content: unknown[] }).content;
-    expect(content).toHaveLength(2);
-    expect(content[1]).toEqual({
-      type: "file",
-      file: {
-        file_data: `data:text/plain;base64,${Buffer.from(text, "utf-8").toString("base64")}`,
-        filename: "document.txt",
-      },
-    });
-  });
-
+  it.each(["Hello, world!", "Café résumé", "Hello 日本語 🚀"])(
+    "sends a plain text document without base64 encoding: %s",
+    (text) => {
+      const doc: Document = {
+        type: "document",
+        source: {
+          type: "text_document_source",
+          data: text,
+          mediaType: "text/plain",
+        },
+      };
+      const params = buildRequestParams("openai/gpt-4o:completions", [
+        user(["Read this", doc]),
+      ]);
+      expect(params.messages[0]?.content).toEqual([
+        { type: "text", text: "Read this" },
+        { type: "text", text },
+      ]);
+    },
+  );
   it("throws FeatureNotSupportedError for URL document source", () => {
     const doc = Document.fromUrl("https://example.com/doc.pdf");
     const messages = [user(["Read this", doc])];
@@ -960,5 +906,32 @@ describe("buildRequestParams format response_format", () => {
     );
 
     expect(params.response_format).toBeUndefined();
+  });
+});
+
+it("handles nested strict objects without declared properties", () => {
+  const format = defineFormat({
+    mode: "strict",
+    __schema: {
+      type: "object",
+      properties: { empty: { type: "object" } },
+      required: ["empty"],
+      additionalProperties: false,
+    },
+  });
+  const params = buildRequestParams(
+    "openai/gpt-4o:completions",
+    [user("Hi")],
+    undefined,
+    format,
+    undefined,
+    featureInfoForOpenAIModel("gpt-4o"),
+  );
+  expect(params.response_format).toMatchObject({
+    json_schema: {
+      schema: {
+        properties: { empty: { type: "object", additionalProperties: false } },
+      },
+    },
   });
 });

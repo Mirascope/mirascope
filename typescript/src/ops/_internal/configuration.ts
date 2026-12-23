@@ -2,12 +2,18 @@
  * Configuration utilities for Mirascope ops module initialization and setup.
  */
 
-import type { Tracer } from "@opentelemetry/api";
-import type { NodeTracerProvider } from "@opentelemetry/sdk-trace-node";
+import type { Tracer, TracerProvider } from "otel-api-types";
+
+/** Lifecycle methods used by configure(), forceFlush() and shutdown(). */
+interface ConfigurableTracerProvider extends TracerProvider {
+  register(): void;
+  forceFlush(): Promise<void>;
+  shutdown(): Promise<void>;
+}
 
 const DEFAULT_TRACER_NAME = "mirascope.llm";
 
-let _tracerProvider: NodeTracerProvider | null = null;
+let _tracerProvider: ConfigurableTracerProvider | null = null;
 let _tracerName: string = DEFAULT_TRACER_NAME;
 let _tracerVersion: string | undefined = undefined;
 let _tracer: Tracer | null = null;
@@ -17,7 +23,7 @@ let _tracer: Tracer | null = null;
  */
 export interface ConfigureOptions {
   /** Custom tracer provider */
-  tracerProvider: NodeTracerProvider;
+  tracerProvider: ConfigurableTracerProvider;
   /** Tracer name (default: "mirascope.llm") */
   tracerName?: string;
   /** Tracer version */
