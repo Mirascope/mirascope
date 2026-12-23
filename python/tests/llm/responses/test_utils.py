@@ -325,3 +325,36 @@ def test_parse_partial_json_with_embedded_markdown_code_block() -> None:
     complete = parse_partial_json(raw_json, Guide)
     assert complete is not None
     assert cast(Guide, complete).model_dump() == payload
+
+
+def test_extract_json_inline_fence_after_prose_with_balanced_braces_and_quote() -> None:
+    """Find an inline fence after prose containing balanced braces and a quote."""
+    payload = '{"answer":42}'
+    text = 'Use {example} and "then ```json ' + payload + " ```"
+    assert extract_serialized_json(text) == payload
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        (
+            'The [ symbol means inclusive. "Here is the answer:\r\n \t```json\r\n',
+            "\r\n```",
+        ),
+        (
+            'The [ symbol means inclusive. "Here is the answer:\r```json\r',
+            "\r```",
+        ),
+        (
+            'The { symbol means object. "Here is a slash\\\n```json\n',
+            "\n```",
+        ),
+    ],
+    ids=["indented-crlf", "cr-only", "trailing-backslash-before-newline"],
+)
+def test_extract_json_fenced_after_quoted_prose_with_line_breaks(
+    before: str, after: str
+) -> None:
+    """Reset quoted prose state on CRLF, CR, and LF line breaks before a fence."""
+    payload = '{"snippet": "works"}'
+    assert extract_serialized_json(before + payload + after) == payload
