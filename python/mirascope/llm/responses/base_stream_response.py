@@ -30,6 +30,7 @@ from ..formatting import (
 from ..messages import AssistantMessage, Message
 from ..tools import FORMAT_TOOL_NAME, ToolkitT
 from ..types import Jsonable
+from . import _utils
 from .finish_reason import FinishReasonChunk
 from .root_response import RootResponse
 from .streams import (
@@ -642,11 +643,11 @@ class BaseSyncStreamResponse(BaseStreamResponse[ChunkIterator, ToolkitT, Formatt
 
         for chunk in self.chunk_stream():
             if chunk.type == "text_chunk":
-                # `parse(partial=True)` returns None until the JSON can be parsed.
-                # Compare against None: a primitive output may be falsy (0, "").
-                partial = cast("Partial[FormattableT] | None", self.parse(partial=True))
-                if partial is not None:
-                    yield partial
+                # Use the unavailable sentinel: a primitive output may be falsy
+                # (0, "") or an explicit null for a nullable format.
+                partial = self._parse_partial_or_unavailable()
+                if not isinstance(partial, _utils._PartialUnavailable):
+                    yield cast("Partial[FormattableT]", partial)
 
 
 class BaseAsyncStreamResponse(
@@ -899,8 +900,8 @@ class BaseAsyncStreamResponse(
 
         async for chunk in self.chunk_stream():
             if chunk.type == "text_chunk":
-                # `parse(partial=True)` returns None until the JSON can be parsed.
-                # Compare against None: a primitive output may be falsy (0, "").
-                partial = cast("Partial[FormattableT] | None", self.parse(partial=True))
-                if partial is not None:
-                    yield partial
+                # Use the unavailable sentinel: a primitive output may be falsy
+                # (0, "") or an explicit null for a nullable format.
+                partial = self._parse_partial_or_unavailable()
+                if not isinstance(partial, _utils._PartialUnavailable):
+                    yield cast("Partial[FormattableT]", partial)
