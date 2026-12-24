@@ -476,6 +476,32 @@ def test_plain_required_underscore_parameter_is_in_schema() -> None:
     assert output.result == 12
 
 
+def test_parameters_named_like_base_model_attributes() -> None:
+    @llm.tool
+    def train(model_config: dict[str, int], model_dump: str = "none") -> str:
+        """Train a model.
+
+        Args:
+            model_config: Hyperparameters.
+        """
+        return f"{model_config} {model_dump}"
+
+    assert set(train.parameters.properties) == {"model_config", "model_dump"}
+    assert train.parameters.required == ["model_config"]
+    assert (
+        train.parameters.properties["model_config"]["description"] == "Hyperparameters."
+    )
+    output = train.execute(
+        llm.ToolCall(
+            id="train",
+            name=train.name,
+            args='{"model_config": {"epochs": "3"}, "model_dump": "all"}',
+        )
+    )
+    assert output.error is None
+    assert output.result == "{'epochs': 3} all"
+
+
 def test_non_field_annotation_keeps_docstring_description() -> None:
     @llm.tool
     def described(value: Annotated[int, "metadata"]) -> int:
