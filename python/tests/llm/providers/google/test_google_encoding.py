@@ -10,7 +10,7 @@ import pytest
 from google import genai
 from google.genai import types as genai_types
 from inline_snapshot import snapshot
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, ValidationError, create_model
 
 from mirascope import llm
 from mirascope.llm.content.document import (
@@ -291,6 +291,36 @@ def test_google_sends_self_referential_tool_parameter_as_json_schema() -> None:
     )
 
 
+def test_google_sends_untyped_dict_tool_parameter_as_json_schema() -> None:
+    """A `dict` without a value type is `additionalProperties: true`, also unsupported."""
+
+    @llm.tool
+    def save_settings(settings: dict[str, Any]) -> str:
+        """Save user settings."""
+        return ""
+
+    _, _, kwargs = encode_request(
+        model_id="google/gemini-2.5-flash",
+        messages=[llm.messages.user("Use the tool")],
+        tools=Toolkit([save_settings]),
+        format=None,
+        params={},
+    )
+    config = genai_types.GenerateContentConfig.model_validate(kwargs.get("config", {}))
+    assert config.tools is not None
+    assert isinstance(config.tools[0], genai_types.Tool)
+    declarations = config.tools[0].function_declarations
+    assert declarations is not None
+    assert declarations[0].parameters is None
+    schema = declarations[0].parameters_json_schema
+    assert isinstance(schema, dict)
+    assert schema["properties"]["settings"] == {
+        "additionalProperties": True,
+        "title": "Settings",
+        "type": "object",
+    }
+
+
 def test_google_sends_dict_tool_parameter_as_json_schema() -> None:
     """Google's `Schema` rejects `additionalProperties`, so a `dict` goes as JSON Schema."""
 
@@ -402,6 +432,85 @@ def test_google_strict_non_recursive_defs_use_response_schema() -> None:
     class Book(BaseModel):
         title: str
         author: Author
+
+    format = llm.format(Book, mode="strict")
+    assert format is not None
+    _, _, kwargs = encode_request(
+        model_id="google/gemini-2.5-flash",
+        messages=[llm.messages.user("Recommend a book")],
+        tools=Toolkit(None),
+        format=format,
+        params={},
+    )
+    config = kwargs.get("config", {})
+    assert "response_json_schema" not in config
+    assert config.get("response_schema") == format.schema
+
+
+class _PositivePrice(BaseModel):
+    price: Annotated[float, Field(gt=0)]
+
+
+@pytest.mark.parametrize(
+    "field_type",
+    [
+        Annotated[float, Field(gt=0)],
+        Annotated[int, Field(multiple_of=5)],
+        Annotated[str, Field(examples=["Dune"])],
+        Literal[1, 2, 3],
+        Literal[1],
+        set[str],
+        tuple[int, str],
+        dict[str, Any],
+        list[_PositivePrice],
+        _PositivePrice | None,
+    ],
+)
+def test_google_sends_strict_format_schema_cannot_hold_as_json_schema(
+    field_type: Any,  # noqa: ANN401
+) -> None:
+    """A strict format that Google's `Schema` rejects is sent as JSON Schema."""
+    format = llm.format(create_model("Item", value=(field_type, ...)), mode="strict")
+    assert format is not None
+    _, _, kwargs = encode_request(
+        model_id="google/gemini-2.5-flash",
+        messages=[llm.messages.user("Describe an item")],
+        tools=Toolkit(None),
+        format=format,
+        params={},
+    )
+    sent: list[dict[str, Any]] = []
+
+    class RequestCaptured(Exception):
+        pass
+
+    def capture_request(request: httpx.Request) -> httpx.Response:
+        sent.append(json.loads(request.content)["generationConfig"])
+        raise RequestCaptured
+
+    with (
+        httpx.Client(transport=httpx.MockTransport(capture_request)) as http_client,
+        genai.Client(
+            vertexai=False,
+            api_key="test-key",
+            http_options=genai_types.HttpOptions(httpx_client=http_client),
+        ) as client,
+        pytest.raises(RequestCaptured),
+    ):
+        client.models.generate_content(**kwargs)
+
+    assert "responseSchema" not in sent[0]
+    assert sent[0]["responseJsonSchema"] == format.schema
+
+
+def test_google_strict_supported_keywords_use_response_schema() -> None:
+    """Constraints and string literals that `Schema` can hold keep `response_schema`."""
+
+    class Book(BaseModel):
+        kind: Literal["book"]
+        genre: Literal["fantasy", "mystery"] | None
+        const: Annotated[int, Field(ge=1, le=5)]
+        ref: Annotated[str, Field(alias="$ref")]
 
     format = llm.format(Book, mode="strict")
     assert format is not None

@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Any, TypedDict, cast
 from typing_extensions import Required
 
 from google.genai import types as genai_types
+from pydantic import ValidationError
 
 from ....content import ContentPart, Document
 from ....exceptions import FeatureNotSupportedError
@@ -319,10 +320,11 @@ def _encode_messages(
 
 
 def _has_schema_additional_properties(schema: object) -> bool:
-    """Whether a JSON Schema has an `additionalProperties` schema, e.g. from a `dict` field."""
+    """Whether a JSON Schema allows `additionalProperties`, e.g. from a `dict` field."""
     if isinstance(schema, dict):
         schema = cast(dict[str, object], schema)
-        if isinstance(schema.get("additionalProperties"), dict):
+        additional = schema.get("additionalProperties")
+        if additional is True or isinstance(additional, dict):
             return True
         return any(_has_schema_additional_properties(v) for v in schema.values())
     if isinstance(schema, list):
@@ -332,17 +334,33 @@ def _has_schema_additional_properties(schema: object) -> bool:
     return False
 
 
-def _is_recursive_schema(schema: dict[str, Any]) -> bool:
-    """Whether a JSON Schema has a `$defs` entry that refers to itself."""
+def _const_to_enum(schema: object) -> object:
+    """Copy a JSON Schema with string `const`s as `enum`s, as google-genai sends them."""
+    if isinstance(schema, list):
+        return [_const_to_enum(value) for value in cast(list[object], schema)]
+    if not isinstance(schema, dict):
+        return schema
+    result = {k: _const_to_enum(v) for k, v in cast(dict[str, object], schema).items()}
+    if isinstance(result.get("const"), str):
+        result["enum"] = [result.pop("const")]
+    return result
+
+
+def _fits_google_schema(schema: dict[str, Any]) -> bool:
+    """Whether Google's `Schema` type can hold a JSON Schema.
+
+    It can't hold a self-referential model, keywords such as `exclusiveMinimum` or
+    `uniqueItems`, or an `enum` with values that aren't strings.
+    """
     defs = schema.get("$defs")
-    if not isinstance(defs, dict):
-        return False
     body = {k: v for k, v in schema.items() if k != "$defs"}
     try:
-        _resolve_refs(body, cast(dict[str, Any], defs))
-    except _RecursiveRefError:
-        return True
-    return False
+        if defs:
+            body = _resolve_refs(body, defs)
+        genai_types.Schema.model_validate(_const_to_enum(body))
+    except (_RecursiveRefError, ValidationError):
+        return False
+    return True
 
 
 def _filter_schema(schema: dict[str, Any]) -> genai_types.SchemaDict:
@@ -488,7 +506,7 @@ def encode_request(
             # becomes `nullable`), so send a copy and keep `format.schema` intact
             # for later requests that reuse this format.
             schema = copy.deepcopy(format.schema)
-            if _has_schema_additional_properties(schema) or _is_recursive_schema(
+            if _has_schema_additional_properties(schema) or not _fits_google_schema(
                 schema
             ):
                 google_config["response_json_schema"] = schema
