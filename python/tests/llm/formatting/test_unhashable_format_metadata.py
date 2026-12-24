@@ -2,12 +2,14 @@
 
 import json
 from types import GenericAlias
-from typing import Annotated, Literal
+from typing import Annotated, Literal, cast
 
 import pytest
 from pydantic import Field
 
 from mirascope import llm
+
+Output = str | list[str] | dict[str, str]
 
 
 @pytest.mark.parametrize("metadata", [{"origin": "local"}, ["label"], {}, ["a", "b"]])
@@ -28,11 +30,13 @@ def test_annotated_metadata_format_roundtrip(
             {"a": "hello"},
             {"a": "x"},
         )
-    output_format = llm.format(annotation, mode=mode)
+    output_format = llm.format(cast(type[Output], annotation), mode=mode)
     assert output_format is not None
-    assert "output" in output_format.schema["properties"]
+    properties = output_format.schema["properties"]
+    assert isinstance(properties, dict)
+    assert "output" in properties
 
-    def response(data: str | list[str] | dict[str, str]) -> llm.StreamResponse:
+    def response(data: Output) -> llm.StreamResponse[Output]:
         chunks = iter(
             [
                 llm.TextStartChunk(),
