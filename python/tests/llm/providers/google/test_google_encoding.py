@@ -3,6 +3,7 @@
 import base64
 import copy
 import json
+from enum import Enum
 from typing import Annotated, Any, Literal
 
 import httpx
@@ -606,7 +607,14 @@ def test_encode_assistant_message_with_empty_tool_call_args() -> None:
 
 
 def test_encode_tool_output_json_serialization() -> None:
-    """Test that tool output results (dict, list, string, primitive) are encoded properly for Google."""
+    """Test that tool output results are encoded properly for Google."""
+
+    class Status(Enum):
+        PENDING = "pending"
+
+    class Job(BaseModel):
+        status: Status
+
     messages = [
         llm.UserMessage(
             content=[
@@ -629,6 +637,11 @@ def test_encode_tool_output_json_serialization() -> None:
                     id="call_int",
                     name="count",
                     result=42,
+                ),
+                llm.ToolOutput(
+                    id="call_model",
+                    name="get_job",
+                    result=Job(status=Status.PENDING),
                 ),
             ]
         )
@@ -672,6 +685,13 @@ def test_encode_tool_output_json_serialization() -> None:
                 "id": "call_int",
                 "name": "count",
                 "response": {"output": 42},
+            }
+        },
+        {
+            "function_response": {
+                "id": "call_model",
+                "name": "get_job",
+                "response": {"status": "pending"},
             }
         },
     ]
