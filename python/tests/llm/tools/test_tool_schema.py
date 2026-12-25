@@ -476,6 +476,53 @@ def test_plain_required_underscore_parameter_is_in_schema() -> None:
     assert output.result == 12
 
 
+def test_pydantic_reserved_parameter_names_preserve_names() -> None:
+    @llm.tool
+    def configure(
+        model_config: Annotated[str, Field(description="Model configuration")],
+        param_model_config: str = "fallback",
+        model_validate: bool = True,
+        model_dump: str = "json",
+        model_id: str = "default",
+    ) -> dict[str, str | bool]:
+        return {
+            "config": model_config,
+            "fallback": param_model_config,
+            "validate": model_validate,
+            "dump": model_dump,
+            "id": model_id,
+        }
+
+    assert set(configure.parameters.properties) == {
+        "model_config",
+        "param_model_config",
+        "model_validate",
+        "model_dump",
+        "model_id",
+    }
+    assert configure.parameters.required == ["model_config"]
+    assert (
+        configure.parameters.properties["model_config"]["description"]
+        == "Model configuration"
+    )
+
+    output = configure.execute(
+        llm.ToolCall(
+            id="configure",
+            name=configure.name,
+            args='{"model_config": "fast", "model_validate": false}',
+        )
+    )
+    assert output.error is None
+    assert output.result == {
+        "config": "fast",
+        "fallback": "fallback",
+        "validate": False,
+        "dump": "json",
+        "id": "default",
+    }
+
+
 def test_non_field_annotation_keeps_docstring_description() -> None:
     @llm.tool
     def described(value: Annotated[int, "metadata"]) -> int:
