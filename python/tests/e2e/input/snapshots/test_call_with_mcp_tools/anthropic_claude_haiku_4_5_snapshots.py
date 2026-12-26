@@ -275,7 +275,7 @@ Returns:
   "required": [
     "name"
   ],
-  "additionalProperties": false,
+  "additionalProperties": true,
   "defs": null
 }\
 """,
@@ -293,7 +293,7 @@ Returns:
 {
   "properties": {},
   "required": [],
-  "additionalProperties": false,
+  "additionalProperties": true,
   "defs": null
 }\
 """,
@@ -323,7 +323,7 @@ Returns:
   "required": [
     "answer_data"
   ],
-  "additionalProperties": false,
+  "additionalProperties": true,
   "defs": {
     "ComputerInfo": {
       "description": "Information about Deep Thought computer.",
