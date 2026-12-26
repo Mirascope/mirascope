@@ -85,7 +85,7 @@ Returns:
                 {
                     "properties": {"name": {"title": "Name", "type": "string"}},
                     "required": ["name"],
-                    "additionalProperties": False,
+                    "additionalProperties": True,
                 }
             )
 
@@ -102,7 +102,7 @@ Returns:
             assert answer_tool.parameters.model_dump(
                 by_alias=True, exclude_none=True
             ) == snapshot(
-                {"properties": {}, "required": [], "additionalProperties": False}
+                {"properties": {}, "required": [], "additionalProperties": True}
             )
 
             # Verify process_answer tool schema with $defs
@@ -135,7 +135,7 @@ Returns:
                         "answer_data": {"$ref": "#/$defs/UltimateAnswer"},
                     },
                     "required": ["answer_data"],
-                    "additionalProperties": False,
+                    "additionalProperties": True,
                     "$defs": {
                         "ComputerInfo": {
                             "properties": {
@@ -457,9 +457,19 @@ class TestMCPToolPagination:
             assert calls == ["second"]
             assert cursors == [None, "next"]
 
-    async def test_list_tools_with_schema_valued_additional_properties(self) -> None:
-        """Test that a schema-valued additionalProperties is preserved."""
-        server = Server[dict[str, object]]("schema-valued-additional-properties")
+    @pytest.mark.parametrize(
+        ("extra_schema", "expected"),
+        [
+            ({}, True),
+            ({"additionalProperties": False}, False),
+            ({"additionalProperties": True}, True),
+            ({"additionalProperties": {"type": "string"}}, {"type": "string"}),
+        ],
+    )
+    async def test_list_tools_preserves_additional_properties(
+        self, extra_schema: dict[str, object], expected: bool | dict[str, str]
+    ) -> None:
+        server = Server[dict[str, object]]("additional-properties")
 
         async def list_tools(request: ListToolsRequest) -> ListToolsResult:
             return ListToolsResult(
@@ -468,7 +478,7 @@ class TestMCPToolPagination:
                         name="string_map",
                         inputSchema={
                             "type": "object",
-                            "additionalProperties": {"type": "string"},
+                            **extra_schema,
                         },
                     )
                 ]
@@ -479,7 +489,7 @@ class TestMCPToolPagination:
             tools = await llm.mcp.MCPClient(session).list_tools()
 
         assert len(tools) == 1
-        assert tools[0].parameters.additionalProperties == {"type": "string"}
+        assert tools[0].parameters.additionalProperties == expected
 
 
 @pytest.mark.asyncio

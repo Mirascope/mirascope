@@ -27,7 +27,7 @@ def _mcp_tool_parameters(mcp_tool: MCPTool) -> ToolParameterSchema:
     parameters = ToolParameterSchema(
         properties=input_schema.get("properties", {}),
         required=input_schema.get("required", []),
-        additionalProperties=input_schema.get("additionalProperties", False),
+        additionalProperties=input_schema.get("additionalProperties", True),
     )
     if "$defs" in input_schema:
         parameters.defs = input_schema["$defs"]
