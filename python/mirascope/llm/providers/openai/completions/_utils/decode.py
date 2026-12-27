@@ -17,6 +17,7 @@ from .....content import (
     ToolCallEndChunk,
     ToolCallStartChunk,
 )
+from .....exceptions import APIError
 from .....messages import AssistantMessage
 from .....responses import (
     AsyncChunkIterator,
@@ -75,6 +76,11 @@ def decode_response(
     provider_model_name: str | None = None,
 ) -> tuple[AssistantMessage, FinishReason | None, Usage | None]:
     """Convert OpenAI ChatCompletion to mirascope AssistantMessage and usage."""
+    if not response.choices:
+        raise APIError(
+            "No choices in response",
+            provider=provider_id,
+        )
     choice = response.choices[0]
     message = choice.message
     refused = False
