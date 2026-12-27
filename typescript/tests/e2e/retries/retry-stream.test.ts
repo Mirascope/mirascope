@@ -6,14 +6,31 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import {
+  thoughtStart,
+  thoughtChunk,
+  thoughtEnd,
+  toolCallStart,
+  toolCallChunk,
+  toolCallEnd,
+} from "@/llm/content";
 import { createContext } from "@/llm/context";
 import { RetriesExhausted, StreamRestarted } from "@/llm/exceptions";
+import { user } from "@/llm/messages";
 import { Model } from "@/llm/models";
+import {
+  rawMessageChunk,
+  rawStreamEventChunk,
+  usageDeltaChunk,
+} from "@/llm/responses/chunks";
+import { ContextStreamResponse } from "@/llm/responses/context-stream-response";
+import { StreamResponse } from "@/llm/responses/stream-response";
 import { RetryModel, retryModel } from "@/llm/retries/retry-model";
 import {
   RetryStreamResponse,
   ContextRetryStreamResponse,
 } from "@/llm/retries/retry-stream-responses";
+import { defineContextTool, defineTool } from "@/llm/tools";
 
 import {
   setupMockProvider,
@@ -86,9 +103,11 @@ describe("RetryModel stream", () => {
       const chunks: string[] = [];
       for await (const text of response.textStream()) {
         chunks.push(text);
+        expect(response.text()).toBe(chunks.join(""));
       }
 
       expect(chunks.join("")).toBe("mock response");
+      expect(response.consumed).toBe(true);
     });
   });
 
@@ -418,22 +437,83 @@ describe("RetryStreamResponse.executeTools", () => {
     teardownMockProvider();
   });
 
-  it("executes the returned tool calls through the toolkit", async () => {
-    const response = await retryModel("mock/test-model", {
-      maxRetries: 1,
-    }).stream("Hello");
+  it("keeps only the successful attempt's calls and history after a restart", async () => {
+    async function* chunks(id: string) {
+      yield rawStreamEventChunk({ id });
+      yield thoughtStart();
+      yield thoughtChunk(id);
+      yield thoughtEnd();
+      yield toolCallStart(id, "lookup");
+      yield toolCallChunk(id, "{}");
+      yield toolCallEnd(id);
+      if (id === "partial") throw CONNECTION_ERROR;
+      yield rawMessageChunk({ id });
+      yield usageDeltaChunk({ outputTokens: 13 });
+    }
+
+    const lookup = defineTool({
+      name: "lookup",
+      description: "Look up the result",
+      tool: () => "found",
+      __schema: {
+        type: "object",
+        properties: {},
+        required: [],
+        additionalProperties: false,
+      },
+    });
+    const attempt = (id: string) =>
+      new StreamResponse({
+        providerId: "mock",
+        modelId: `mock/${id}`,
+        providerModelName: id,
+        inputMessages: [user("Hello")],
+        tools: [lookup],
+        chunkIterator: chunks(id),
+      });
+    vi.spyOn(Model.prototype, "stream")
+      .mockResolvedValueOnce(attempt("partial"))
+      .mockResolvedValueOnce(attempt("fallback"));
+    const response = await retryModel("mock/partial", {
+      maxRetries: 0,
+      fallbackModels: ["mock/fallback"],
+    }).stream("Hello", { tools: [lookup] });
+
+    const chunksSoFar = response.chunkStream();
+    for await (const chunk of chunksSoFar) {
+      if (chunk.type === "tool_call_end_chunk") break;
+    }
+    expect(response.toolCalls.map((call) => call.id)).toEqual(["partial"]);
+    await expect(response.consume()).rejects.toThrow(StreamRestarted);
+    expect(response.toolCalls).toEqual([]);
+    expect(response.chunks).toEqual([]);
+    expect(response.thought()).toBe("");
     await response.consume();
-    const call = {
-      type: "tool_call" as const,
-      id: "call1",
+    expect(response.consumed).toBe(true);
+    expect(response.modelId).toBe("mock/fallback");
+    expect(response.thought()).toBe("fallback");
+    expect(response.usage?.outputTokens).toBe(13);
+    expect(response.raw).toEqual([{ id: "fallback" }]);
+    expect(response.messages.at(-1)).toMatchObject({
+      providerModelName: "fallback",
+      rawMessage: { id: "fallback" },
+      content: [
+        expect.objectContaining({ type: "thought" }),
+        ...response.toolCalls,
+      ],
+    });
+    const execute = vi.spyOn(response.toolkit, "execute");
+    expect(await response.executeTools()).toMatchObject([
+      { id: "fallback", result: "found" },
+    ]);
+    expect(execute).toHaveBeenCalledExactlyOnceWith({
+      type: "tool_call",
+      id: "fallback",
       name: "lookup",
       args: "{}",
-    };
-    Object.defineProperty(response, "toolCalls", { value: [call] });
-    const execute = vi.spyOn(response.toolkit, "execute");
-    await response.executeTools();
-    expect(execute).toHaveBeenCalledWith(call);
+    });
   });
+
   it("returns empty array when no tools", async () => {
     const model = retryModel("mock/test-model", { maxRetries: 3 });
     const response = await model.stream("Hello");
@@ -673,6 +753,46 @@ describe("ContextRetryStreamResponse.executeTools", () => {
 
   afterEach(() => {
     teardownMockProvider();
+  });
+
+  it("executes a context tool from the consumed stream", async () => {
+    const ctx = createContext({ user: "Ada" });
+    const who = defineContextTool<Record<string, never>, { user: string }>({
+      name: "who",
+      description: "Current user",
+      tool: (context) => context.deps.user,
+      __schema: {
+        type: "object",
+        properties: {},
+        required: [],
+        additionalProperties: false,
+      },
+    });
+    async function* chunks() {
+      yield toolCallStart("call-1", "who");
+      yield toolCallChunk("call-1", "{}");
+      yield toolCallEnd("call-1");
+    }
+    const stream = new ContextStreamResponse({
+      providerId: "mock",
+      modelId: "mock/test-model",
+      providerModelName: "test-model",
+      inputMessages: [user("Hello")],
+      tools: [who],
+      chunkIterator: chunks(),
+    });
+    vi.spyOn(Model.prototype, "contextStream").mockResolvedValueOnce(stream);
+    const response = await retryModel("mock/test-model").contextStream(
+      ctx,
+      "Hello",
+      { tools: [who] },
+    );
+    await response.consume();
+    expect(response.content).toEqual(stream.content);
+    expect(response.thought()).toBe("");
+    expect(await response.executeTools(ctx)).toMatchObject([
+      { id: "call-1", result: "Ada" },
+    ]);
   });
 
   it("executeTools returns empty array when no tools", async () => {

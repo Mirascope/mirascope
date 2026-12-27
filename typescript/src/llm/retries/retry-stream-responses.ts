@@ -27,6 +27,42 @@ async function* emptyIterator(): AsyncGenerator<never> {
   // Never yields anything - we override chunkStream to use the wrapped stream
 }
 
+// chunkStream() consumes the provider response, so its accumulators are the
+// source of truth even while streaming. Read through to the current attempt
+// instead of copying partial state or processing each chunk a second time.
+const streamFields = [
+  "providerId",
+  "modelId",
+  "providerModelName",
+  "params",
+  "toolkit",
+  "format",
+  "inputMessages",
+  "assistantMessage",
+  "raw",
+  "content",
+  "texts",
+  "thoughts",
+  "toolCalls",
+  "chunks",
+  "consumed",
+  "usage",
+  "finishReason",
+] as const;
+
+function followStream<T>(
+  response: T,
+  current: () => T,
+  fields: readonly (keyof T)[],
+): void {
+  for (const field of fields) {
+    Object.defineProperty(response, field, {
+      configurable: true,
+      get: () => current()[field],
+    });
+  }
+}
+
 /**
  * A streaming response wrapper that includes retry capabilities.
  *
@@ -113,6 +149,15 @@ export class RetryStreamResponse<F = unknown> extends StreamResponse<F> {
     this._variantsIter = variantsIter;
     this._streamFn = streamFn;
     this._currentStream = initialStream;
+    followStream<StreamResponse<F>>(
+      this,
+      () => this._currentStream,
+      streamFields,
+    );
+  }
+
+  override thought(separator?: string): string {
+    return this._currentStream.thought(separator);
   }
 
   /**
@@ -286,6 +331,15 @@ export class ContextRetryStreamResponse<
     this._variantsIter = variantsIter;
     this._streamFn = streamFn;
     this._currentStream = initialStream;
+    followStream<ContextStreamResponse<DepsT, F>>(
+      this,
+      () => this._currentStream,
+      [...streamFields, "contextToolkit"],
+    );
+  }
+
+  override thought(separator?: string): string {
+    return this._currentStream.thought(separator);
   }
 
   /**
