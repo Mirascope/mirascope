@@ -5,12 +5,27 @@
     "": {
       "name": "mirascope-monorepo",
       "devDependencies": {
+        "@gglint/cli": "^0.8.0",
         "husky": "^9.1.7",
         "lint-staged": "^16.1.2",
       },
     },
   },
   "packages": {
+    "@gglint/cli": ["@gglint/cli@0.8.0", "", { "optionalDependencies": { "@gglint/cli-darwin-arm64": "0.8.0", "@gglint/cli-darwin-x64": "0.8.0", "@gglint/cli-linux-arm64": "0.8.0", "@gglint/cli-linux-x64": "0.8.0", "@gglint/cli-win32-arm64": "0.8.0", "@gglint/cli-win32-x64": "0.8.0" }, "bin": { "gglint": "bin/gglint.js" } }, "sha512-L+uFYRX8cCaIg3udHbDdIoBKVQaXtNBbfeceS9dXEKEwCV4l/QXgyk404A6C5rT8MLwcgWvrbFPZ4qXtdLh6yg=="],
+
+    "@gglint/cli-darwin-arm64": ["@gglint/cli-darwin-arm64@0.8.0", "", { "os": "darwin", "cpu": "arm64" }, "sha512-akZ0pVyChz9qq/Y9kiya09nZ9C+8S2YEdTgSmW/O/RP8z/DoASOASSCdX2+85dfF5VLpj5GZzN0gGY5E6PI3nA=="],
+
+    "@gglint/cli-darwin-x64": ["@gglint/cli-darwin-x64@0.8.0", "", { "os": "darwin", "cpu": "x64" }, "sha512-7WbYouHsx+vYTMqKYyv4N8vuAmOAwFJ1AgneARwArMFE+rEqRhyVRx00ooz1Rp8flOYlPNZttw2u6eb+NpZvxA=="],
+
+    "@gglint/cli-linux-arm64": ["@gglint/cli-linux-arm64@0.8.0", "", { "os": "linux", "cpu": "arm64" }, "sha512-cPOb+obX3aoDJFDJgvu+knHK4HR4htmz0CxchUGSReHh30Ggymly8cqPQQPHpFG80EMvHOyO+oEDAPCcjZIHaw=="],
+
+    "@gglint/cli-linux-x64": ["@gglint/cli-linux-x64@0.8.0", "", { "os": "linux", "cpu": "x64" }, "sha512-u6uCsAbCBzhD8oL26qk354cuXnNp/QlJkTY9iJxIec6B3oxYp7CR2duHqrroP7bva2HUOYLT8vXLZE624oOlSQ=="],
+
+    "@gglint/cli-win32-arm64": ["@gglint/cli-win32-arm64@0.8.0", "", { "os": "win32", "cpu": "arm64" }, "sha512-ceHPRqxHGz/7+9g1KHJWXvgfD6mNvEI7SpKBArubeidsI1WmScI4nTfd7lgaY+GTzICMMuLNwaalTBRlV6snMQ=="],
+
+    "@gglint/cli-win32-x64": ["@gglint/cli-win32-x64@0.8.0", "", { "os": "win32", "cpu": "x64" }, "sha512-ARFZsxpkAYaBtaxwKt1YeEjQCpzRWqoDbwnfPjdNNOAJYmMXZEFl9ZuzE5aPZ5qp+gUym+PMFu00Ah0NK5iGzg=="],
+
     "ansi-escapes": ["ansi-escapes@7.0.0", "", { "dependencies": { "environment": "^1.0.0" } }, "sha512-GdYO7a61mR0fOlAsvC9/rIHf7L96sBc6dEWzeOu+KAea5bZyQRPIpojrVoI4AXGJS/ycu/fBTdLrUkA4ODrvjw=="],
 
     "ansi-regex": ["ansi-regex@6.1.0", "", {}, "sha512-7HSX4QQb4CspciLpVFwyRe79O3xsIZDDLER21kERQ71oaPodF8jL725AgJMFAYbooIqolJoRLuM81SpeUkpkvA=="],

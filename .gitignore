@@ -182,3 +182,4 @@ node_modules
 website/public/assets/**/*-medium.webp
 website/public/assets/**/*-small.webp
 Williams-Handwriting-Original-29648.ttf
+.claude/settings.local.json
