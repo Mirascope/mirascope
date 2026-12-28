@@ -22,9 +22,25 @@ async function collect(list: unknown[]) {
 }
 
 describe("OpenAI Responses decodeStream", () => {
-  it("keeps interleaved arguments and completions with their tool calls", async () => {
+  const args = '{"city":"Taipei"}';
+  const cases = [
+    { kind: "streamed arguments", delta: args, done: args, expected: args },
+    { kind: "an empty delta", delta: "", done: args, expected: args },
+    { kind: "done only", done: ` ${args} `, expected: ` ${args} ` },
+    { kind: "a blank final value", done: " \t", expected: "{}" },
+  ];
+  it.each(cases)("keeps interleaved calls apart with $kind", async (test) => {
     const first = { item_id: "fc_first", output_index: 1 };
     const second = { item_id: "fc_second", output_index: 2 };
+    const secondDeltas: ResponseStreamEvent[] = [];
+    if (test.delta !== undefined) {
+      secondDeltas.push({
+        type: "response.function_call_arguments.delta",
+        sequence_number: 4,
+        ...second,
+        delta: test.delta,
+      });
+    }
     const stream = new StreamResponse({
       providerId: "openai",
       modelId: "openai/gpt-4o:responses",
@@ -35,6 +51,7 @@ describe("OpenAI Responses decodeStream", () => {
         events([
           {
             type: "response.output_item.added",
+            sequence_number: 1,
             output_index: first.output_index,
             item: {
               type: "function_call",
@@ -46,6 +63,7 @@ describe("OpenAI Responses decodeStream", () => {
           },
           {
             type: "response.output_item.added",
+            sequence_number: 2,
             output_index: second.output_index,
             item: {
               type: "function_call",
@@ -57,30 +75,32 @@ describe("OpenAI Responses decodeStream", () => {
           },
           {
             type: "response.function_call_arguments.delta",
+            sequence_number: 3,
             ...first,
             delta: '{"city":',
           },
-          {
-            type: "response.function_call_arguments.delta",
-            ...second,
-            delta: '{"city":"Taipei"}',
-          },
+          ...secondDeltas,
           {
             type: "response.function_call_arguments.done",
+            sequence_number: 5,
             ...second,
-            arguments: '{"city":"Taipei"}',
+            name: "lookup",
+            arguments: test.done,
           },
           {
             type: "response.function_call_arguments.delta",
+            sequence_number: 6,
             ...first,
             delta: '"Vienna"}',
           },
           {
             type: "response.function_call_arguments.done",
+            sequence_number: 7,
             ...first,
+            name: "lookup",
             arguments: '{"city":"Vienna"}',
           },
-        ]),
+        ] satisfies ResponseStreamEvent[]),
         false,
       ),
     });
@@ -91,7 +111,7 @@ describe("OpenAI Responses decodeStream", () => {
         type: "tool_call",
         id: "call_second",
         name: "lookup",
-        args: '{"city":"Taipei"}',
+        args: test.expected,
       },
       {
         type: "tool_call",

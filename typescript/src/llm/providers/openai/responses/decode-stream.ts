@@ -45,8 +45,8 @@ interface DecodeState {
   inTextBlock: boolean;
   /** Whether we're in a thought block */
   inThoughtBlock: boolean;
-  /** SDK tool call IDs keyed by the Responses output index */
-  toolCallIdsByOutputIndex: Map<number, string>;
+  /** Open tool calls keyed by the Responses output index */
+  toolCallsByOutputIndex: Map<number, { id: string; hasArguments: boolean }>;
   /** Whether to include thoughts in output */
   includeThoughts: boolean;
 }
@@ -58,7 +58,7 @@ export function createDecodeState(includeThoughts: boolean): DecodeState {
   return {
     inTextBlock: false,
     inThoughtBlock: false,
-    toolCallIdsByOutputIndex: new Map(),
+    toolCallsByOutputIndex: new Map(),
     includeThoughts,
   };
 }
@@ -111,27 +111,34 @@ export function decodeStreamEvent(
 
     case "response.output_item.added":
       if (event.item.type === "function_call") {
-        state.toolCallIdsByOutputIndex.set(
-          event.output_index,
-          event.item.call_id,
-        );
+        state.toolCallsByOutputIndex.set(event.output_index, {
+          id: event.item.call_id,
+          hasArguments: false,
+        });
         chunks.push(toolCallStart(event.item.call_id, event.item.name));
       }
       break;
 
     case "response.function_call_arguments.delta": {
-      const toolCallId = state.toolCallIdsByOutputIndex.get(event.output_index);
-      if (toolCallId) {
-        chunks.push(toolCallChunk(toolCallId, event.delta));
+      const call = state.toolCallsByOutputIndex.get(event.output_index);
+      if (call) {
+        if (event.delta) {
+          call.hasArguments = true;
+        }
+        chunks.push(toolCallChunk(call.id, event.delta));
       }
       break;
     }
 
     case "response.function_call_arguments.done": {
-      const toolCallId = state.toolCallIdsByOutputIndex.get(event.output_index);
-      if (toolCallId) {
-        chunks.push(toolCallEnd(toolCallId));
-        state.toolCallIdsByOutputIndex.delete(event.output_index);
+      const call = state.toolCallsByOutputIndex.get(event.output_index);
+      if (call) {
+        // Some streams only send the arguments on done, even for parallel calls.
+        if (!call.hasArguments && event.arguments?.trim()) {
+          chunks.push(toolCallChunk(call.id, event.arguments));
+        }
+        chunks.push(toolCallEnd(call.id));
+        state.toolCallsByOutputIndex.delete(event.output_index);
       }
       break;
     }
