@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Generator
+import functools
+from collections.abc import Awaitable, Callable, Generator
+from typing import Any
 from unittest.mock import patch
 
 import pytest
@@ -17,6 +19,62 @@ from mirascope.ops._internal.versioned_calls import (
     _compute_closure_from_call,  # pyright: ignore[reportPrivateUsage]
 )
 from tests.ops.utils import extract_span_data
+
+DB = "db-handle"
+
+
+def with_db(fn: Callable[..., Any]) -> Callable[..., Any]:
+    """Injects a database handle as the first argument."""
+
+    @functools.wraps(fn)
+    def wrapper(*args: object, **kwargs: object) -> object:
+        return fn(DB, *args, **kwargs)
+
+    return wrapper
+
+
+def async_with_db(
+    fn: Callable[..., Awaitable[Any]],
+) -> Callable[..., Awaitable[Any]]:
+    """Injects a database handle as the first argument of an async function."""
+
+    @functools.wraps(fn)
+    async def wrapper(*args: object, **kwargs: object) -> object:
+        return await fn(DB, *args, **kwargs)
+
+    return wrapper
+
+
+def with_verbose(fn: Callable[..., Any]) -> Callable[..., Any]:
+    """Takes an extra `verbose` keyword and does not pass it on."""
+
+    @functools.wraps(fn)
+    def wrapper(*args: object, verbose: bool = False, **kwargs: object) -> object:
+        return fn(*args, **kwargs)
+
+    return wrapper
+
+
+def async_with_verbose(
+    fn: Callable[..., Awaitable[Any]],
+) -> Callable[..., Awaitable[Any]]:
+    """Takes an extra `verbose` keyword and does not pass it on (async)."""
+
+    @functools.wraps(fn)
+    async def wrapper(*args: object, verbose: bool = False, **kwargs: object) -> object:
+        return await fn(*args, **kwargs)
+
+    return wrapper
+
+
+def passthrough(fn: Callable[..., Any]) -> Callable[..., Any]:
+    """Passes all arguments through unchanged."""
+
+    @functools.wraps(fn)
+    def wrapper(*args: object, **kwargs: object) -> object:
+        return fn(*args, **kwargs)
+
+    return wrapper
 
 
 @pytest.fixture(autouse=True, scope="function")
@@ -1730,3 +1788,112 @@ async def test_async_version_continues_when_closure_is_none(
                 "events": [],
             }
         )
+
+
+def test_version_wraps_decorator_that_injects_argument(
+    span_exporter: InMemorySpanExporter,
+) -> None:
+    """Test @version on a function whose wraps decorator injects an argument."""
+
+    @version
+    @with_db
+    def lookup(db: str, x: int) -> str:
+        return f"{db}:{x}"
+
+    assert lookup(1) == "db-handle:1"
+
+    spans = span_exporter.get_finished_spans()
+    assert len(spans) == 1
+    attributes = extract_span_data(spans[0])["attributes"]
+    assert attributes["mirascope.trace.arg_types"] == snapshot(
+        '{"args":"tuple","kwargs":"dict"}'
+    )
+    assert attributes["mirascope.trace.arg_values"] == snapshot(
+        '{"args":[1],"kwargs":{}}'
+    )
+    assert attributes["mirascope.trace.output"] == "db-handle:1"
+
+
+@pytest.mark.asyncio
+async def test_async_version_wraps_decorator_that_injects_argument(
+    span_exporter: InMemorySpanExporter,
+) -> None:
+    """Test @version on an async function whose wraps decorator injects an argument."""
+
+    @version
+    @async_with_db
+    async def lookup(db: str, x: int) -> str:
+        return f"{db}:{x}"
+
+    assert await lookup(x=2) == "db-handle:2"
+
+    spans = span_exporter.get_finished_spans()
+    assert len(spans) == 1
+    attributes = extract_span_data(spans[0])["attributes"]
+    assert attributes["mirascope.trace.arg_values"] == snapshot(
+        '{"args":[],"kwargs":{"x":2}}'
+    )
+    assert attributes["mirascope.trace.output"] == "db-handle:2"
+
+
+def test_version_wraps_decorator_with_extra_keyword(
+    span_exporter: InMemorySpanExporter,
+) -> None:
+    """Test @version on a function whose wraps decorator takes an extra keyword."""
+
+    @version
+    @with_verbose
+    def double(x: int) -> int:
+        return x * 2
+
+    assert double(3, verbose=True) == 6
+
+    spans = span_exporter.get_finished_spans()
+    assert len(spans) == 1
+    attributes = extract_span_data(spans[0])["attributes"]
+    assert attributes["mirascope.trace.arg_types"] == snapshot(
+        '{"args":"tuple","verbose":"bool","kwargs":"dict"}'
+    )
+    assert attributes["mirascope.trace.arg_values"] == snapshot(
+        '{"args":[3],"verbose":true,"kwargs":{}}'
+    )
+
+
+@pytest.mark.asyncio
+async def test_async_version_wraps_decorator_with_extra_keyword(
+    span_exporter: InMemorySpanExporter,
+) -> None:
+    """Test @version on an async function whose wraps decorator takes an extra keyword."""
+
+    @version
+    @async_with_verbose
+    async def double(x: int) -> int:
+        return x * 2
+
+    assert await double(3, verbose=True) == 6
+
+    spans = span_exporter.get_finished_spans()
+    assert len(spans) == 1
+    attributes = extract_span_data(spans[0])["attributes"]
+    assert attributes["mirascope.trace.arg_values"] == snapshot(
+        '{"args":[3],"verbose":true,"kwargs":{}}'
+    )
+
+
+def test_version_wraps_passthrough_records_original_parameters(
+    span_exporter: InMemorySpanExporter,
+) -> None:
+    """Test @version keeps original names and types for a passthrough decorator."""
+
+    @version
+    @passthrough
+    def multiply(x: int, y: int) -> int:
+        return x * y
+
+    assert multiply(5, y=7) == 35
+
+    spans = span_exporter.get_finished_spans()
+    assert len(spans) == 1
+    attributes = extract_span_data(spans[0])["attributes"]
+    assert attributes["mirascope.trace.arg_types"] == '{"x":"int","y":"int"}'
+    assert attributes["mirascope.trace.arg_values"] == '{"x":5,"y":7}'
