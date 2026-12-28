@@ -1,5 +1,6 @@
 """Tests for parallel function calls in OpenAI Responses streams."""
 
+from collections.abc import Sequence
 from typing import Any
 from unittest.mock import patch
 
@@ -157,6 +158,18 @@ def _events(*, idless: bool, out_of_order: bool) -> list[ResponseStreamEvent]:
     return [_EVENT_ADAPTER.validate_python(event) for event in raw_events]
 
 
+def _stream_tool_calls(events: list[ResponseStreamEvent]) -> Sequence[llm.ToolCall]:
+    model = llm.Model("openai/gpt-5.6-terra:responses")
+    with patch(
+        "openai.resources.responses.Responses.create", return_value=iter(events)
+    ):
+        response = model.stream(
+            "Weather in Paris and time in UTC?", tools=[get_weather, get_time]
+        )
+        response.finish()
+    return response.tool_calls
+
+
 @pytest.mark.parametrize(
     ("idless", "out_of_order"), [(False, False), (True, False), (False, True)]
 )
@@ -164,17 +177,30 @@ def test_interleaved_parallel_tool_calls_keep_their_ids_and_args(
     idless: bool, out_of_order: bool
 ) -> None:
     """Argument deltas identify their call by item_id, not by the last added item."""
-    model = llm.Model("openai/gpt-5.6-terra:responses")
-    with patch(
-        "openai.resources.responses.Responses.create",
-        return_value=iter(_events(idless=idless, out_of_order=out_of_order)),
-    ):
-        response = model.stream(
-            "Weather in Paris and time in UTC?", tools=[get_weather, get_time]
-        )
-        response.finish()
-
-    assert [(tool.id, tool.name, tool.args) for tool in response.tool_calls] == [
+    calls = _stream_tool_calls(_events(idless=idless, out_of_order=out_of_order))
+    assert [(tool.id, tool.name, tool.args) for tool in calls] == [
         ("call_time", "get_time", '{"tz":"UTC"}'),
         ("call_weather", "get_weather", '{"city":"Paris"}'),
+    ]
+
+
+@pytest.mark.parametrize("idless", [False, True])
+@pytest.mark.parametrize("empty_delta", [False, True])
+def test_arguments_sent_only_on_done(idless: bool, empty_delta: bool) -> None:
+    """Recover the weather arguments without duplicating the streamed time arguments."""
+    events: list[ResponseStreamEvent] = []
+    for event in _events(idless=idless, out_of_order=False):
+        if (
+            event.type == "response.function_call_arguments.delta"
+            and event.item_id == "fc_weather"
+        ):
+            if not empty_delta:
+                continue
+            event.delta = ""
+        events.append(event)
+
+    calls = _stream_tool_calls(events)
+    assert [(tool.id, tool.args) for tool in calls] == [
+        ("call_time", '{"tz":"UTC"}'),
+        ("call_weather", '{"city": "Paris"}'),
     ]

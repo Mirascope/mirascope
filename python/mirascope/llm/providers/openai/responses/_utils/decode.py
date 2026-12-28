@@ -187,6 +187,7 @@ class _OpenAIResponsesChunkProcessor:
         self.web_search_count = 0
         self.item_call_ids: dict[str, str] = {}
         self.unnamed_call_ids: dict[int, str] = {}
+        self.items_with_argument_deltas: set[str] = set()
 
     def _call_id(self, item_id: str, output_index: int) -> str | None:
         call_id = self.item_call_ids.get(item_id)
@@ -236,10 +237,20 @@ class _OpenAIResponsesChunkProcessor:
             elif event.type == "response.function_call_arguments.delta":
                 call_id = self._call_id(event.item_id, event.output_index)
                 if call_id is not None:
+                    if event.delta:
+                        self.items_with_argument_deltas.add(event.item_id)
                     yield ToolCallChunk(id=call_id, delta=event.delta)
             elif event.type == "response.function_call_arguments.done":
                 call_id = self._call_id(event.item_id, event.output_index)
                 if call_id is not None:
+                    # Some streams send arguments only on done. Other calls in
+                    # the same response may already have streamed their JSON.
+                    if (
+                        event.item_id not in self.items_with_argument_deltas
+                        and event.arguments
+                    ):
+                        yield ToolCallChunk(id=call_id, delta=event.arguments)
+                    self.items_with_argument_deltas.discard(event.item_id)
                     del self.item_call_ids[event.item_id]
                     yield ToolCallEndChunk(id=call_id)
                     if not self.item_call_ids and not self.unnamed_call_ids:
