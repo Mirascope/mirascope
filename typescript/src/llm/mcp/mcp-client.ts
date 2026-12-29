@@ -5,6 +5,8 @@
  * MCP tools to Mirascope-compatible Tool objects.
  */
 
+import { createHash } from "node:crypto";
+
 import type { ToolCall } from "@/llm/content/tool-call";
 import type { ToolParameterSchema } from "@/llm/tools/tool-schema";
 import type { BaseTool } from "@/llm/tools/tools";
@@ -15,6 +17,25 @@ import { ToolExecutionError } from "@/llm/exceptions";
 import { TOOL_TYPE } from "@/llm/tools/tools";
 
 import type { MCPClientSession, MCPTool, MCPContentBlock } from "./types";
+
+const MAX_TOOL_NAME_LENGTH = 64;
+
+/**
+ * Return a tool name that model providers accept for an MCP tool name.
+ *
+ * MCP allows dots and up to 128 characters in tool names, but OpenAI only
+ * accepts names matching `^[a-zA-Z0-9_-]+$` (max 64 chars) and Anthropic
+ * rejects dots too. Other characters become `_`, and a name that is still too
+ * long is cut and given a short hash of the original name so it stays unique.
+ */
+function mcpToolName(name: string): string {
+  const sanitized = name.replace(/[^a-zA-Z0-9_-]/g, "_");
+  if (sanitized.length <= MAX_TOOL_NAME_LENGTH) {
+    return sanitized;
+  }
+  const digest = createHash("sha256").update(name).digest("hex").slice(0, 8);
+  return `${sanitized.slice(0, MAX_TOOL_NAME_LENGTH - 9)}_${digest}`;
+}
 
 /**
  * Serialized MCP content block structure.
@@ -122,7 +143,7 @@ export class MCPClient {
    */
   private convertMCPToolToBaseTool(mcpTool: MCPTool): BaseTool {
     const session = this._session;
-    const toolName = mcpTool.name;
+    const toolName = mcpToolName(mcpTool.name);
 
     // Convert MCP tool's inputSchema to Mirascope's ToolParameterSchema
     const inputSchema = mcpTool.inputSchema;
@@ -143,7 +164,7 @@ export class MCPClient {
     ): Promise<ToolOutput<Jsonable>> => {
       try {
         const args = JSON.parse(toolCall.args) as Record<string, unknown>;
-        const toolResult = await session.callTool(toolName, args);
+        const toolResult = await session.callTool(mcpTool.name, args);
 
         // Preserve the content-block result shape when a server supplies only
         // structured content, as the Python client does.
@@ -179,7 +200,7 @@ export class MCPClient {
     const baseTool: BaseTool = {
       __toolType: TOOL_TYPE,
       name: toolName,
-      description: mcpTool.description ?? toolName,
+      description: mcpTool.description ?? mcpTool.name,
       parameters,
       strict: false,
       execute,

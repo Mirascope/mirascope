@@ -1,5 +1,7 @@
 import contextlib
+import hashlib
 import json
+import re
 from collections.abc import AsyncIterator
 from datetime import timedelta
 from typing import cast
@@ -20,6 +22,23 @@ from mcp.types import (
 from ..tools import AsyncTool
 from ..tools.tool_schema import ToolParameterSchema
 from ..types import Jsonable
+
+_MAX_TOOL_NAME_LENGTH = 64
+
+
+def _mcp_tool_name(name: str) -> str:
+    """Return a tool name that model providers accept for an MCP tool name.
+
+    MCP allows dots and up to 128 characters in tool names, but OpenAI only accepts
+    names matching `^[a-zA-Z0-9_-]+$` (max 64 chars) and Anthropic rejects dots too.
+    Other characters become `_`, and a name that is still too long is cut and given
+    a short hash of the original name so that it stays unique.
+    """
+    sanitized = re.sub(r"[^a-zA-Z0-9_-]", "_", name)
+    if len(sanitized) <= _MAX_TOOL_NAME_LENGTH:
+        return sanitized
+    digest = hashlib.sha256(name.encode()).hexdigest()[:8]
+    return f"{sanitized[: _MAX_TOOL_NAME_LENGTH - 9]}_{digest}"
 
 
 def _mcp_tool_parameters(mcp_tool: MCPTool) -> ToolParameterSchema:
@@ -83,7 +102,7 @@ class MCPClient:
         # Create the AsyncTool instance
         return AsyncTool(
             fn=tool_fn,
-            name=mcp_tool.name,
+            name=_mcp_tool_name(mcp_tool.name),
             description=mcp_tool.description or mcp_tool.name,
             parameters=_mcp_tool_parameters(mcp_tool),
             strict=False,

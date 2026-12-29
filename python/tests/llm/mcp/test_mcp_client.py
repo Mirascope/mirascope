@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 import anyio
 import pytest
 from inline_snapshot import snapshot
@@ -480,6 +482,39 @@ class TestMCPToolPagination:
 
         assert len(tools) == 1
         assert tools[0].parameters.additionalProperties == {"type": "string"}
+
+
+@pytest.mark.asyncio
+class TestMCPToolNames:
+    async def test_spec_valid_names_become_provider_valid_names(self) -> None:
+        """MCP allows dots and 128 chars in tool names; OpenAI and Anthropic don't."""
+        long_name = "get_repository_pull_request_review_comments_" + "x" * 60
+        names = ["admin.tools.list", long_name, long_name + "_v2", "get_weather"]
+        calls: list[str] = []
+        server = _paginated_server([_tool_page(names)], [])
+
+        async def call_tool(name: str, arguments: dict[str, object]) -> CallToolResult:
+            calls.append(name)
+            return CallToolResult(
+                content=[TextContent(type="text", text=f"{name} ran")]
+            )
+
+        server.call_tool()(call_tool)
+        async with create_connected_server_and_client_session(server) as session:
+            tools = await llm.mcp.MCPClient(session).list_tools()
+            tool_names = [tool.name for tool in tools]
+            assert all(
+                re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", name) for name in tool_names
+            )
+            assert len(set(tool_names)) == len(names)
+            assert tool_names[0] == "admin_tools_list"
+            assert tool_names[3] == "get_weather"
+            for tool in tools:
+                result = await tool.execute(
+                    llm.ToolCall(id=f"{tool.name}-call", name=tool.name, args="{}")
+                )
+                assert result.error is None
+            assert calls == names
 
 
 @pytest.mark.asyncio

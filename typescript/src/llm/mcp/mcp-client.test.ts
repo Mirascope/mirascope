@@ -297,6 +297,40 @@ describe("MCPClient", () => {
     });
   });
 
+  describe("tool names", () => {
+    it("turns spec-valid MCP names into names model providers accept", async () => {
+      // MCP allows dots and 128 chars in tool names; OpenAI and Anthropic don't.
+      const longName = `get_repository_pull_request_review_comments_${"x".repeat(60)}`;
+      const names = [
+        "admin.tools.list",
+        longName,
+        `${longName}_v2`,
+        "get_weather",
+      ];
+      const session = createMockSession(
+        names.map((name) => ({ name, inputSchema: {} })),
+      );
+      const tools = await new MCPClient(session).listTools();
+      const toolNames = tools.map((tool) => tool.name);
+
+      for (const name of toolNames) {
+        expect(name).toMatch(/^[a-zA-Z0-9_-]{1,64}$/);
+      }
+      expect(new Set(toolNames).size).toBe(names.length);
+      expect(toolNames[0]).toBe("admin_tools_list");
+      expect(toolNames[3]).toBe("get_weather");
+
+      for (const tool of tools) {
+        const output = await tool.execute(createToolCall(tool.name, {}));
+        expect(output.name).toBe(tool.name);
+        expect(output.error).toBeNull();
+      }
+      expect(
+        vi.mocked(session.callTool).mock.calls.map(([name]) => name),
+      ).toEqual(names);
+    });
+  });
+
   describe("tool execution", () => {
     it.each([
       [{ quantity: 0 }, '{"quantity":0}'],
