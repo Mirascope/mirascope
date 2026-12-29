@@ -136,7 +136,23 @@ For example, xAI provides an [OpenAI-compatible endpoint](https://docs.x.ai/docs
 
 <CodeExample file="python/examples/providers/openai_compatible.py" />
 
-This pattern works with any OpenAI-compatible service—Together AI, Groq, Anthropic, and many others provide similar endpoints. (In fact, the Together AI provider itself is a pre-configured wrapper around calling the OpenAI endpoint.)
+If the endpoint's model ID already contains slashes, prepend a scope of your own and keep the entire ID. For example, to use `mistral/large-4.0/chat` from the [PopNow chat API](https://popnow.ai/docs/chat), install `mirascope[openai]` and set `POPNOW_API_KEY`.
+
+```python
+import os
+
+from mirascope import llm
+
+llm.register_provider(
+    "openai",
+    scope="gateway/",
+    base_url="https://api.popnow.ai/v1",
+    api_key=os.environ["POPNOW_API_KEY"],
+)
+model = llm.Model("gateway/mistral/large-4.0/chat:completions")
+```
+
+Here `gateway/` selects the registered provider and `:completions` selects Chat Completions. The OpenAI provider strips the first path segment and the API suffix, so the request sends `"model": "mistral/large-4.0/chat"`. The final `/chat` belongs to the model ID. Leave it out of the base URL.
 
 ### Scope Matching
 
