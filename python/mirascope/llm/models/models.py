@@ -37,7 +37,7 @@ from ..tools import (
     normalize_context_tools,
     normalize_tools,
 )
-from .params import Params
+from .params import Params, validate_params
 
 MODEL_CONTEXT: ContextVar[Model | None] = ContextVar("MODEL_CONTEXT", default=None)
 _MODEL_CONTEXT_TOKENS: ContextVar[tuple[Token[Model | None], ...]] = ContextVar(
@@ -104,6 +104,7 @@ class Model:
         **params: Unpack[Params],
     ) -> None:
         """Initialize the Model with model_id and optional params."""
+        validate_params(params)
         if "/" not in model_id:
             raise ValueError(
                 "Invalid model_id format. Expected format: 'provider/model-name' "
@@ -1334,6 +1335,7 @@ def use_model(
             response = recommend_book("fantasy")  # Uses Claude instead
         ```
     """
+    validate_params(params, allow_params=isinstance(model, str))
     context_model = model_from_context()
     if context_model is not None:
         return context_model

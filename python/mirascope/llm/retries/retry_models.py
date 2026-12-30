@@ -10,6 +10,7 @@ from ..context import Context, DepsT
 from ..formatting import FormatSpec, FormattableT
 from ..messages import Message, UserContent
 from ..models import Model, Params
+from ..models.params import validate_params
 from ..providers import ModelId
 from ..responses import (
     AsyncContextResponse,
@@ -112,6 +113,7 @@ class RetryModel(Model):
         """
         # Resolve the primary model (strip to plain Model if needed)
         if isinstance(model, Model):
+            validate_params(params, allow_params=False)
             primary = (
                 model if type(model) is Model else Model(model.model_id, **model.params)
             )

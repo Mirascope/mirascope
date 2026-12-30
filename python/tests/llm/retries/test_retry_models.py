@@ -1,5 +1,7 @@
 """Tests for RetryModel properties."""
 
+from typing import Any
+
 import pytest
 
 from mirascope import llm
@@ -175,3 +177,30 @@ async def test_context_resume_async_with_retry(mock_provider: MockProvider) -> N
 
     assert isinstance(resumed, llm.AsyncContextRetryResponse)
     assert len(resumed.retry_failures) == 1
+
+
+# --- Parameter validation tests ---
+
+
+def test_retry_model_rejects_unknown_and_model_instance_params() -> None:
+    """Test that RetryModel and retry_model validate unexpected kwargs."""
+    config = llm.RetryConfig()
+    base_model = llm.Model("mock/test-model")
+
+    bad_kwargs: dict[str, Any] = {"bad": 1}
+    with pytest.raises(TypeError, match="bad"):
+        llm.RetryModel("mock/test-model", config, **bad_kwargs)
+    with pytest.raises(TypeError, match="bad"):
+        llm.retry_model("mock/test-model", **bad_kwargs)
+
+    provider_kwargs: dict[str, Any] = {"provider": "openai"}
+    with pytest.raises(TypeError, match="provider") as exc_info:
+        llm.retry_model("gpt-4o-mini", **provider_kwargs)
+    assert "openai/gpt-4o-mini" in str(exc_info.value)
+
+    extra_params: dict[str, Any] = {"temperature": 0.5}
+    with pytest.raises(TypeError, match="temperature"):
+        llm.RetryModel(base_model, config, **extra_params)
+    with pytest.raises(TypeError, match="provider") as exc_info:
+        llm.RetryModel(base_model, config, **provider_kwargs)
+    assert "openai/gpt-4o-mini" in str(exc_info.value)

@@ -70,3 +70,43 @@ class Params(TypedDict, total=False):
     primarily useful for making thoughts transferable when passing a conversation
     to a different model or provider than the one that generated the thinking.
     """
+
+
+_PARAM_KEYS: frozenset[str] = Params.__required_keys__ | Params.__optional_keys__
+
+
+def validate_params(params: Params, *, allow_params: bool = True) -> None:
+    """Validate that `params` contains only valid `Params` keys and is permitted.
+
+    Args:
+        params: Keyword arguments unpacked as `Params`.
+        allow_params: Whether parameter kwargs are permitted (False when an
+            existing `Model` instance was passed instead of a `ModelId`).
+
+    Raises:
+        TypeError: If unknown keyword arguments are present, or if any params
+            are provided when `allow_params` is False.
+    """
+    if not params:
+        return
+
+    unknown = [key for key in params if key not in _PARAM_KEYS]
+    if unknown:
+        keys = ", ".join(repr(key) for key in unknown)
+        noun = "argument" if len(unknown) == 1 else "arguments"
+        msg = f"Unexpected keyword {noun}: {keys}."
+        if "provider" in unknown:
+            msg += (
+                " The 'provider' parameter has been removed; prefix the provider in "
+                "the model ID string instead (e.g., 'openai/gpt-4o-mini')."
+            )
+        raise TypeError(msg)
+
+    if not allow_params:
+        keys = ", ".join(repr(key) for key in params)
+        noun = "argument" if len(params) == 1 else "arguments"
+        raise TypeError(
+            f"Unexpected keyword {noun}: {keys}. "
+            "Cannot pass params when 'model' is a Model instance; "
+            "configure params on the Model instead."
+        )
