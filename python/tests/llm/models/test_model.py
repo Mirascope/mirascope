@@ -1,6 +1,7 @@
 """Tests for the Model class."""
 
 import asyncio
+from typing import Any
 
 import pytest
 
@@ -156,3 +157,46 @@ def test_provider_resolution_is_dynamic() -> None:
     other_model = llm.Model("openai/gpt-3.5-turbo")
     assert other_model.provider is custom_provider
     assert other_model.provider.id == "anthropic"
+
+
+def test_model_and_model_helper_reject_unknown_params() -> None:
+    """Test that Model() and llm.model() raise TypeError on unknown kwargs."""
+    bad_kwargs: dict[str, Any] = {"bad": 1}
+    with pytest.raises(TypeError, match="bad"):
+        llm.Model("openai/gpt-4o-mini", **bad_kwargs)
+    with pytest.raises(TypeError, match="bad"):
+        llm.model("openai/gpt-4o-mini", **bad_kwargs)
+
+    provider_kwargs: dict[str, Any] = {"provider": "openai"}
+    with pytest.raises(TypeError, match="provider") as exc_info:
+        llm.Model("gpt-4o-mini", **provider_kwargs)
+    assert "openai/gpt-4o-mini" in str(exc_info.value)
+
+    with pytest.raises(TypeError, match="provider") as exc_info:
+        llm.model("gpt-4o-mini", **provider_kwargs)
+    assert "openai/gpt-4o-mini" in str(exc_info.value)
+
+
+def test_use_model_validates_params_even_with_active_context() -> None:
+    """Test that use_model() validates params before checking model context."""
+    bad_kwargs: dict[str, Any] = {"bad": 1}
+    provider_kwargs: dict[str, Any] = {"provider": "openai"}
+    model_instance = llm.Model("openai/gpt-4o-mini")
+    valid_params: dict[str, Any] = {"temperature": 0.5}
+    multiple_valid_params: dict[str, Any] = {"temperature": 0.5, "max_tokens": 10}
+
+    with pytest.raises(TypeError, match="bad"):
+        llm.use_model("openai/gpt-4o-mini", **bad_kwargs)
+    with pytest.raises(TypeError, match="temperature"):
+        llm.use_model(model_instance, **valid_params)
+    with pytest.raises(TypeError, match="max_tokens"):
+        llm.use_model(model_instance, **multiple_valid_params)
+
+    with llm.model("anthropic/claude-sonnet-4-0"):
+        with pytest.raises(TypeError, match="bad"):
+            llm.use_model("openai/gpt-4o-mini", **bad_kwargs)
+        with pytest.raises(TypeError, match="provider") as exc_info:
+            llm.use_model("gpt-4o-mini", **provider_kwargs)
+        assert "openai/gpt-4o-mini" in str(exc_info.value)
+        with pytest.raises(TypeError, match="temperature"):
+            llm.use_model(model_instance, **valid_params)

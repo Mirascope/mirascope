@@ -10,6 +10,7 @@ from typing_extensions import Unpack
 from ..context import DepsT
 from ..formatting import FormatSpec, FormattableT
 from ..models import Model
+from ..models.params import validate_params
 from ..prompts import (
     AsyncContextMessageTemplate,
     AsyncContextPrompt,
@@ -265,4 +266,6 @@ def call(
     """
     if isinstance(model, str):
         model = Model(model, **params)
+    else:
+        validate_params(params, allow_params=False)
     return CallDecorator(model=model, tools=tools, format=format)
