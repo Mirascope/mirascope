@@ -132,8 +132,9 @@ def _decode_content_part(part: genai_types.Part) -> AssistantContentPart | None:
         raise NotImplementedError(
             "function_response part does not decode to AssistantContent."
         )
-    elif part.thought_signature:  # pragma: no cover
-        raise NotImplementedError("Support for thought signature not implemented.")
+    elif part.thought_signature:
+        # A signature without a summary belongs only in the raw message for replay.
+        return None
     else:  # pragma: no cover
         # Per Part docstring, this should never happen:
         # >  Exactly one field within a Part should be set, representing the specific type
@@ -224,6 +225,9 @@ class _GoogleChunkProcessor:
         parts = candidate.content.parts if candidate and candidate.content else None
         for part in parts or []:
             self.accumulated_parts.append(part)
+            if part.thought_signature and not part.text and not part.function_call:
+                continue
+
             if self.current_content_type == "thought" and not part.thought:
                 if self.include_thoughts:
                     yield ThoughtEndChunk()
