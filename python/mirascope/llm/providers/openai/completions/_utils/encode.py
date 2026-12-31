@@ -105,17 +105,16 @@ def _encode_user_message(
         nonlocal current_content
         if current_content:
             if len(current_content) == 1 and current_content[0]["type"] == "text":
-                result.append(
-                    openai_types.ChatCompletionUserMessageParam(
-                        role="user", content=current_content[0]["text"]
-                    )
+                message_param = openai_types.ChatCompletionUserMessageParam(
+                    role="user", content=current_content[0]["text"]
                 )
             else:
-                result.append(
-                    openai_types.ChatCompletionUserMessageParam(
-                        role="user", content=current_content
-                    )
+                message_param = openai_types.ChatCompletionUserMessageParam(
+                    role="user", content=current_content
                 )
+            if message.name:
+                message_param["name"] = message.name
+            result.append(message_param)
             current_content = []
 
     for part in message.content:
@@ -205,9 +204,12 @@ def _encode_assistant_message(
         and not encode_thoughts_as_text
         and not _raw_message_has_format_tool(message.raw_message)
     ):
-        return cast(
+        raw_params = cast(
             openai_types.ChatCompletionAssistantMessageParam, message.raw_message
         )
+        if message.name:
+            return {**raw_params, "name": message.name}
+        return raw_params
 
     text_params: list[openai_types.ChatCompletionContentPartTextParam] = []
     tool_call_params: list[openai_types.ChatCompletionMessageToolCallParam] = []
@@ -251,6 +253,8 @@ def _encode_assistant_message(
         "role": "assistant",
         "content": content,
     }
+    if message.name:
+        message_params["name"] = message.name
     if tool_call_params:
         message_params["tool_calls"] = tool_call_params
 

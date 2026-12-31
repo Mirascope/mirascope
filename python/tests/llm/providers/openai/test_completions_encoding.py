@@ -491,3 +491,117 @@ def test_strict_format_name_matches_openai_pattern(
 
     json_schema = cast(dict[str, Any], kwargs.get("response_format"))["json_schema"]
     assert json_schema["name"] == expected
+
+
+def test_encode_named_participants() -> None:
+    """Keep participant names on user and assistant chat messages."""
+    messages = [
+        llm.messages.user("What is the weather?", name="alice"),
+        llm.messages.assistant(
+            [
+                "I'll check.",
+                llm.ToolCall(id="call_1", name="weather", args="{}"),
+            ],
+            model_id="openai/gpt-4o",
+            provider_id="openai",
+            name="weather_agent",
+        ),
+        llm.messages.user(
+            [
+                llm.ToolOutput(id="call_1", name="weather", result="sunny"),
+                "For Paris.",
+                "Today.",
+            ],
+            name="bob",
+        ),
+        llm.messages.user("Another question"),
+        llm.messages.user("Anonymous user", name=""),
+    ]
+    _, _, kwargs = encode_request(
+        model_id="openai/gpt-4o",
+        messages=messages,
+        format=None,
+        tools=Toolkit(None),
+        params={},
+        feature_info=feature_info_for_openai_model("gpt-4o"),
+        provider_id="openai:completions",
+    )
+    assert kwargs.get("messages") == [
+        {"role": "user", "content": "What is the weather?", "name": "alice"},
+        {
+            "role": "assistant",
+            "content": "I'll check.",
+            "name": "weather_agent",
+            "tool_calls": [
+                {
+                    "id": "call_1",
+                    "type": "function",
+                    "function": {"name": "weather", "arguments": "{}"},
+                },
+            ],
+        },
+        {"role": "tool", "content": "sunny", "tool_call_id": "call_1"},
+        {
+            "role": "user",
+            "content": [
+                {"text": "For Paris.", "type": "text"},
+                {"text": "Today.", "type": "text"},
+            ],
+            "name": "bob",
+        },
+        {"role": "user", "content": "Another question"},
+        {"role": "user", "content": "Anonymous user"},
+    ]
+
+
+def test_encode_named_assistant_with_raw_message() -> None:
+    """Merge the explicit participant name without changing the saved raw message."""
+    raw_message: llm.Jsonable = {
+        "role": "assistant",
+        "content": None,
+        "refusal": "I cannot answer that.",
+    }
+    messages = [
+        llm.messages.assistant(
+            "I cannot answer that.",
+            model_id="openai/gpt-4o",
+            provider_id="openai:completions",
+            provider_model_name="gpt-4o:completions",
+            raw_message=raw_message,
+            name="assistant_1",
+        ),
+        llm.messages.assistant(
+            "I cannot answer that.",
+            model_id="openai/gpt-4o",
+            provider_id="openai:completions",
+            provider_model_name="gpt-4o:completions",
+            raw_message=raw_message,
+        ),
+    ]
+    _, _, kwargs = encode_request(
+        model_id="openai/gpt-4o",
+        messages=messages,
+        format=None,
+        tools=Toolkit(None),
+        params={},
+        feature_info=feature_info_for_openai_model("gpt-4o"),
+        provider_id="openai:completions",
+    )
+    assert kwargs.get("messages") == [
+        {
+            "role": "assistant",
+            "content": None,
+            "refusal": "I cannot answer that.",
+            "name": "assistant_1",
+        },
+        {
+            "role": "assistant",
+            "content": None,
+            "refusal": "I cannot answer that.",
+        },
+    ]
+    assert raw_message == {
+        "role": "assistant",
+        "content": None,
+        "refusal": "I cannot answer that.",
+    }
