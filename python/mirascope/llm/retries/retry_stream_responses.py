@@ -1,6 +1,7 @@
 """Retry stream response wrappers that add retry capabilities to streaming LLM responses."""
 
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Generic, overload
 
 from ..content import (
@@ -22,6 +23,13 @@ from .utils import RetryFailure, get_retry_model_from_context, with_retry
 if TYPE_CHECKING:
     from .retry_config import RetryConfig
     from .retry_models import RetryModel
+
+
+@dataclass
+class _StreamAttempt:
+    """Readers of one stream share the failure that caused its replacement."""
+
+    failure: RetryFailure | None = None
 
 
 class RetryStreamResponse(StreamResponse[FormattableT]):
@@ -76,6 +84,7 @@ class RetryStreamResponse(StreamResponse[FormattableT]):
         """
         self._variants_iter = retry_model.variants()
         self._stream_fn = stream_fn
+        self._attempt = _StreamAttempt()
 
         # Creation and iteration consume the same retry budget.
         initial_stream, self.retry_failures, self._current_variant = with_retry(
@@ -117,8 +126,14 @@ class RetryStreamResponse(StreamResponse[FormattableT]):
             Exception: The underlying error if max retries are exhausted.
         """
         config = self._current_variant.retry_config
+        attempt = self._attempt
         try:
-            yield from super().chunk_stream()
+            for chunk in super().chunk_stream():
+                yield chunk
+                if attempt.failure is not None:
+                    break
+            else:
+                return
         except config.retry_on as e:
             failure = RetryFailure(
                 model=self._current_variant.get_active_model(), exception=e
@@ -143,9 +158,10 @@ class RetryStreamResponse(StreamResponse[FormattableT]):
                     )
                     self.retry_failures.append(reset_failure)
 
-            raise StreamRestarted(
-                failure=failure,
-            ) from e
+            attempt.failure = failure
+            self._attempt = _StreamAttempt()
+
+        raise StreamRestarted(failure=attempt.failure)
 
     @overload
     def resume(
@@ -225,6 +241,7 @@ class AsyncRetryStreamResponse(AsyncStreamResponse[FormattableT]):
         self._current_variant = initial_variant
         self._variants_iter = variants_iter
         self._stream_fn = stream_fn
+        self._attempt = _StreamAttempt()
         self.retry_failures = []
 
     @property
@@ -260,9 +277,14 @@ class AsyncRetryStreamResponse(AsyncStreamResponse[FormattableT]):
             Exception: The underlying error if max retries are exhausted.
         """
         config = self._current_variant.retry_config
+        attempt = self._attempt
         try:
             async for chunk in super().chunk_stream():
                 yield chunk
+                if attempt.failure is not None:
+                    break
+            else:
+                return
         except config.retry_on as e:
             failure = RetryFailure(
                 model=self._current_variant.get_active_model(), exception=e
@@ -287,9 +309,10 @@ class AsyncRetryStreamResponse(AsyncStreamResponse[FormattableT]):
                     )
                     self.retry_failures.append(reset_failure)
 
-            raise StreamRestarted(
-                failure=failure,
-            ) from e
+            attempt.failure = failure
+            self._attempt = _StreamAttempt()
+
+        raise StreamRestarted(failure=attempt.failure)
 
     @overload
     async def resume(
@@ -362,6 +385,7 @@ class ContextRetryStreamResponse(
         """
         self._variants_iter = retry_model.variants()
         self._stream_fn = stream_fn
+        self._attempt = _StreamAttempt()
 
         # Creation and iteration consume the same retry budget.
         initial_stream, self.retry_failures, self._current_variant = with_retry(
@@ -403,8 +427,14 @@ class ContextRetryStreamResponse(
             Exception: The underlying error if max retries are exhausted.
         """
         config = self._current_variant.retry_config
+        attempt = self._attempt
         try:
-            yield from super().chunk_stream()
+            for chunk in super().chunk_stream():
+                yield chunk
+                if attempt.failure is not None:
+                    break
+            else:
+                return
         except config.retry_on as e:
             failure = RetryFailure(
                 model=self._current_variant.get_active_model(), exception=e
@@ -429,9 +459,10 @@ class ContextRetryStreamResponse(
                     )
                     self.retry_failures.append(reset_failure)
 
-            raise StreamRestarted(
-                failure=failure,
-            ) from e
+            attempt.failure = failure
+            self._attempt = _StreamAttempt()
+
+        raise StreamRestarted(failure=attempt.failure)
 
     @overload
     def resume(
@@ -522,6 +553,7 @@ class AsyncContextRetryStreamResponse(
         self._current_variant = initial_variant
         self._variants_iter = variants_iter
         self._stream_fn = stream_fn
+        self._attempt = _StreamAttempt()
         self.retry_failures = []
 
     @property
@@ -557,9 +589,14 @@ class AsyncContextRetryStreamResponse(
             Exception: The underlying error if max retries are exhausted.
         """
         config = self._current_variant.retry_config
+        attempt = self._attempt
         try:
             async for chunk in super().chunk_stream():
                 yield chunk
+                if attempt.failure is not None:
+                    break
+            else:
+                return
         except config.retry_on as e:
             failure = RetryFailure(
                 model=self._current_variant.get_active_model(), exception=e
@@ -584,9 +621,10 @@ class AsyncContextRetryStreamResponse(
                     )
                     self.retry_failures.append(reset_failure)
 
-            raise StreamRestarted(
-                failure=failure,
-            ) from e
+            attempt.failure = failure
+            self._attempt = _StreamAttempt()
+
+        raise StreamRestarted(failure=attempt.failure)
 
     @overload
     async def resume(
