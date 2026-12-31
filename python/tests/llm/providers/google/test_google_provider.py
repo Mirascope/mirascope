@@ -341,6 +341,55 @@ def test_google_thinking_config_unknown_model() -> None:
     assert result.get("thinking_budget") == 200  # 20% of 1000
 
 
+def test_decode_response_preserves_signature_without_text() -> None:
+    content = genai_types.Content(
+        role="model",
+        parts=[
+            genai_types.Part(text="answer"),
+            genai_types.Part(text="", thought_signature=b"signature"),
+        ],
+    )
+    response = GenerateContentResponse(
+        candidates=[genai_types.Candidate(content=content)]
+    )
+
+    message, _, _ = decode_response(
+        response, "google/gemini-3-flash", include_thoughts=False
+    )
+
+    assert message.content == [llm.Text(text="answer")]
+    assert message.raw_message == content.model_dump()
+
+
+@pytest.mark.parametrize("include_thoughts", [False, True])
+def test_decode_stream_preserves_signature_without_summary(
+    include_thoughts: bool,
+) -> None:
+    content = genai_types.Content(
+        role="model",
+        parts=[
+            genai_types.Part(thought=True, thought_signature=b"signature"),
+            genai_types.Part(text="answer"),
+        ],
+    )
+    response = GenerateContentResponse(
+        candidates=[
+            genai_types.Candidate(
+                content=content, finish_reason=genai_types.FinishReason.STOP
+            )
+        ]
+    )
+
+    chunks = list(decode_stream(iter([response]), include_thoughts=include_thoughts))
+
+    assert chunks[1:] == [
+        llm.TextStartChunk(),
+        llm.TextChunk(delta="answer"),
+        llm.TextEndChunk(),
+        llm.RawMessageChunk(raw_message=content.model_dump()),
+    ]
+
+
 def test_decode_usage_with_thinking_tokens() -> None:
     """Test that non-streaming _decode_usage folds thoughts_token_count into output_tokens."""
     usage_metadata = genai_types.GenerateContentResponseUsageMetadata(
