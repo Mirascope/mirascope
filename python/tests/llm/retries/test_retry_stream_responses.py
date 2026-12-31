@@ -77,6 +77,39 @@ def test_stream_can_continue_after_restart(mock_provider: MockProvider) -> None:
     assert mock_provider.stream_count == 2
 
 
+@pytest.mark.parametrize("use_context", [False, True])
+@pytest.mark.parametrize("drain", [False, True])
+def test_paused_reader_observes_restart(
+    mock_provider: MockProvider, use_context: bool, drain: bool
+) -> None:
+    mock_provider.set_stream_texts(["first:broken", "second:broken", "third:success"])
+    mock_provider.set_stream_exceptions([CONNECTION_ERROR, RATE_LIMIT_ERROR])
+    model = llm.retry_model(
+        "mock/test-model", retry_on=(Exception,), max_retries=2, initial_delay=0
+    )
+    response = (
+        model.context_stream("Hi", ctx=llm.Context(deps=None))
+        if use_context
+        else model.stream("Hi")
+    )
+    paused = response.text_stream()
+    assert next(paused) == "first:"
+    with pytest.raises(llm.StreamRestarted) as restart:
+        response.finish()
+    with pytest.raises(llm.StreamRestarted) as second:
+        response.finish()
+    if drain:
+        response.finish()
+
+    with pytest.raises(llm.StreamRestarted) as stale:
+        next(paused)
+    assert stale.value.failure is restart.value.failure
+    response.finish()
+    assert response.text() == "third:success"
+    assert response.retry_failures == [restart.value.failure, second.value.failure]
+    assert mock_provider.stream_count == 3
+
+
 def test_stream_raises_retries_exhausted_after_max_attempts(
     mock_provider: MockProvider,
 ) -> None:
@@ -244,6 +277,65 @@ async def test_stream_async_can_continue_after_restart(
     assert "response" in "".join(chunks)
     assert len(response.retry_failures) == 1
     assert mock_provider.stream_count == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("use_context", [False, True])
+@pytest.mark.parametrize("drain", [False, True])
+async def test_async_paused_reader_observes_restart(
+    mock_provider: MockProvider, use_context: bool, drain: bool
+) -> None:
+    mock_provider.set_stream_texts(["first:broken", "second:broken", "third:success"])
+    mock_provider.set_stream_exceptions([CONNECTION_ERROR, RATE_LIMIT_ERROR])
+    model = llm.retry_model(
+        "mock/test-model", retry_on=(Exception,), max_retries=2, initial_delay=0
+    )
+    response = (
+        await model.context_stream_async("Hi", ctx=llm.Context(deps=None))
+        if use_context
+        else await model.stream_async("Hi")
+    )
+    paused = response.text_stream()
+    assert await anext(paused) == "first:"
+    with pytest.raises(llm.StreamRestarted) as restart:
+        await response.finish()
+    with pytest.raises(llm.StreamRestarted) as second:
+        await response.finish()
+    if drain:
+        await response.finish()
+
+    with pytest.raises(llm.StreamRestarted) as stale:
+        await anext(paused)
+    assert stale.value.failure is restart.value.failure
+    await response.finish()
+    assert response.text() == "third:success"
+    assert response.retry_failures == [restart.value.failure, second.value.failure]
+    assert mock_provider.stream_count == 3
+
+
+@pytest.mark.asyncio
+async def test_reader_started_during_backoff(
+    mock_provider: MockProvider, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    mock_provider.set_stream_texts(["first:broken", "second:success"])
+    mock_provider.set_stream_exceptions([CONNECTION_ERROR])
+    model = llm.retry_model("mock/test-model", max_retries=1)
+    response = await model.stream_async("Hi")
+    replay = response.text_stream()
+
+    async def read_cached_prefix(_delay: float) -> None:
+        assert await anext(replay) == "first:"
+
+    monkeypatch.setattr(
+        "mirascope.llm.retries.retry_models.asyncio.sleep", read_cached_prefix
+    )
+    with pytest.raises(llm.StreamRestarted) as restart:
+        await response.finish()
+    with pytest.raises(llm.StreamRestarted) as stale:
+        await anext(replay)
+    assert stale.value.failure is restart.value.failure
+    await response.finish()
+    assert response.text() == "second:success"
 
 
 @pytest.mark.asyncio
