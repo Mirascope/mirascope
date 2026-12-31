@@ -77,8 +77,8 @@ class MCPClient:
                         type="text", text=json.dumps(tool_result.structuredContent)
                     )
                 ]
-            # Cast to Jsonable since model_dump() returns dict[str, Any]
-            return cast(Jsonable, [block.model_dump() for block in content])
+            # Resource links and embedded resources carry Pydantic URL objects.
+            return cast(Jsonable, [block.model_dump(mode="json") for block in content])
 
         # Create the AsyncTool instance
         return AsyncTool(

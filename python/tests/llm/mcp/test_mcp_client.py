@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import anyio
 import pytest
 from inline_snapshot import snapshot
@@ -11,12 +13,16 @@ from mcp.shared.memory import create_connected_server_and_client_session
 from mcp.types import (
     INTERNAL_ERROR,
     CallToolResult,
+    EmbeddedResource,
     ErrorData,
     ListToolsRequest,
     ListToolsResult,
+    ResourceLink,
     TextContent,
+    TextResourceContents,
     Tool as MCPTool,
 )
+from pydantic import AnyUrl
 
 from mirascope import llm
 
@@ -278,6 +284,30 @@ Returns:
         assert output.error is not None
         assert isinstance(output.error, llm.ToolExecutionError)
         assert isinstance(output.error.tool_exception, anyio.ClosedResourceError)
+
+    async def test_resource_tool_results_are_json_serializable(self) -> None:
+        server = _paginated_server([_tool_page(["read"])], [])
+        uri = AnyUrl("file:///guide.txt")
+
+        async def call_tool(name: str, arguments: dict[str, object]) -> CallToolResult:
+            return CallToolResult(
+                content=[
+                    ResourceLink(type="resource_link", name="guide", uri=uri),
+                    EmbeddedResource(
+                        type="resource",
+                        resource=TextResourceContents(uri=uri, text="Read me"),
+                    ),
+                ]
+            )
+
+        server.call_tool()(call_tool)
+        async with create_connected_server_and_client_session(server) as session:
+            [tool] = await llm.mcp.MCPClient(session).list_tools()
+            result = await tool()
+
+        link, embedded = json.loads(json.dumps(result))
+        assert link["uri"] == embedded["resource"]["uri"] == "file:///guide.txt"
+        assert embedded["resource"]["text"] == "Read me"
 
     @pytest.mark.parametrize(
         ("content", "structured_content", "is_error", "expected_text"),
