@@ -1690,6 +1690,50 @@ class TestFormatToolHandling:
         assert stream_response.messages[-1].content == stream_response.content
         assert stream_response.finish_reason is None
 
+    def test_sync_format_tool_first_interleaved_streams(self) -> None:
+        """Test streams() when the format tool starts before a regular tool.
+
+        The format tool streams as text and may interleave with ordinary
+        tool calls. The text stream must defer the interleaved tool call
+        chunks instead of ending early and dropping them.
+        """
+        chunks: list[llm.StreamResponseChunk] = [
+            llm.ToolCallStartChunk(id="fmt_1", name=FORMAT_TOOL_NAME),
+            llm.ToolCallChunk(id="fmt_1", delta='{"title": '),
+            llm.ToolCallStartChunk(id="tool_1", name="get_weather"),
+            llm.ToolCallChunk(id="fmt_1", delta='"Dune"}'),
+            llm.ToolCallChunk(id="tool_1", delta='{"city": "NYC"}'),
+            llm.ToolCallEndChunk(id="fmt_1"),
+            llm.ToolCallEndChunk(id="tool_1"),
+        ]
+        stream_response = create_sync_stream_response(chunks)
+        streams = list(stream_response.streams())
+
+        assert [stream.collect() for stream in streams] == [
+            llm.Text(text='{"title": "Dune"}'),
+            llm.ToolCall(id="tool_1", name="get_weather", args='{"city": "NYC"}'),
+        ]
+
+    @pytest.mark.asyncio
+    async def test_async_format_tool_first_interleaved_streams(self) -> None:
+        """Test async streams() when the format tool starts first."""
+        chunks: list[llm.StreamResponseChunk] = [
+            llm.ToolCallStartChunk(id="fmt_1", name=FORMAT_TOOL_NAME),
+            llm.ToolCallChunk(id="fmt_1", delta='{"title": '),
+            llm.ToolCallStartChunk(id="tool_1", name="get_weather"),
+            llm.ToolCallChunk(id="fmt_1", delta='"Dune"}'),
+            llm.ToolCallChunk(id="tool_1", delta='{"city": "NYC"}'),
+            llm.ToolCallEndChunk(id="fmt_1"),
+            llm.ToolCallEndChunk(id="tool_1"),
+        ]
+        stream_response = create_async_stream_response(chunks)
+        streams = [stream async for stream in stream_response.streams()]
+
+        assert [await stream.collect() for stream in streams] == [
+            llm.Text(text='{"title": "Dune"}'),
+            llm.ToolCall(id="tool_1", name="get_weather", args='{"city": "NYC"}'),
+        ]
+
     @pytest.mark.asyncio
     async def test_async_format_tool_no_finish_reason_change(
         self,
