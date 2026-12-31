@@ -442,11 +442,20 @@ class BaseSyncStreamResponse(BaseStreamResponse[ChunkIterator, ToolkitT, Formatt
                 case "text_start_chunk":
 
                     def text_stream_iterator() -> Iterator[TextChunk]:
-                        for chunk in iter_chunks():
-                            if chunk.type == "text_chunk":
-                                yield chunk
-                            else:
-                                return  # Stream finished
+                        # The format tool streams as text and may interleave
+                        # with ordinary tool calls; defer those chunks so the
+                        # outer loop can yield them as their own streams.
+                        deferred: list[AssistantContentChunk] = []
+                        try:
+                            for chunk in iter_chunks():
+                                if chunk.type == "text_chunk":
+                                    yield chunk
+                                elif chunk.type == "text_end_chunk":
+                                    return
+                                else:
+                                    deferred.append(chunk)
+                        finally:
+                            pending_chunks.extendleft(reversed(deferred))
 
                     stream = TextStream(chunk_iterator=text_stream_iterator())
                     yield stream
@@ -695,11 +704,20 @@ class BaseAsyncStreamResponse(
                 case "text_start_chunk":
 
                     async def text_stream_iterator() -> AsyncIterator[TextChunk]:
-                        async for chunk in iter_chunks():
-                            if chunk.type == "text_chunk":
-                                yield chunk
-                            else:
-                                return  # Stream finished
+                        # The format tool streams as text and may interleave
+                        # with ordinary tool calls; defer those chunks so the
+                        # outer loop can yield them as their own streams.
+                        deferred: list[AssistantContentChunk] = []
+                        try:
+                            async for chunk in iter_chunks():
+                                if chunk.type == "text_chunk":
+                                    yield chunk
+                                elif chunk.type == "text_end_chunk":
+                                    return
+                                else:
+                                    deferred.append(chunk)
+                        finally:
+                            pending_chunks.extendleft(reversed(deferred))
 
                     stream = AsyncTextStream(chunk_iterator=text_stream_iterator())
                     yield stream
