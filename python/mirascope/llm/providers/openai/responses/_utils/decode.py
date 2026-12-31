@@ -96,10 +96,11 @@ def _serialize_output_item(
     return {key: value for key, value in item.model_dump().items() if value is not None}
 
 
-def _failed_response_error(response: openai_types.Response) -> APIError:
+def _failed_response_error(
+    error: openai_types.ResponseError | openai_types.ResponseErrorEvent | None,
+) -> APIError:
     """Build the same provider error for failed calls and streams."""
-    error = response.error
-    code = error.code if error else "unknown_error"
+    code = error.code if error and error.code else "unknown_error"
     message = error.message if error else "no error message"
     return APIError(f"OpenAI response failed: {code}: {message}", provider="openai")
 
@@ -113,7 +114,7 @@ def decode_response(
 ) -> tuple[AssistantMessage, FinishReason | None, Usage | None]:
     """Convert OpenAI Responses Response to mirascope AssistantMessage and usage."""
     if response.status == "failed":
-        raise _failed_response_error(response)
+        raise _failed_response_error(response.error)
 
     parts: list[AssistantContentPart] = []
     finish_reason: FinishReason | None = None
@@ -271,7 +272,9 @@ class _OpenAIResponsesChunkProcessor:
             elif event.type == "response.completed":
                 yield from self._finalize(event.response)
             elif event.type == "response.failed":
-                raise _failed_response_error(event.response)
+                raise _failed_response_error(event.response.error)
+            elif event.type == "error":
+                raise _failed_response_error(event)
 
     def _finalize(self, response: openai_types.Response) -> ChunkIterator:
         """Emit the raw message, refusal finish reason and usage of a final response."""
