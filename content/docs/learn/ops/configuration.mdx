@@ -41,6 +41,30 @@ provider.add_span_processor(BatchSpanProcessor(exporter))
 ops.configure(tracer_provider=provider)
 ```
 
+### LangWatch
+
+[LangWatch](https://langwatch.ai) is an open-source platform to trace, evaluate and test LLM apps and agents. It takes OpenTelemetry traces over HTTP:
+
+```python
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import BatchSpanProcessor
+from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+
+from mirascope import ops
+
+exporter = OTLPSpanExporter(
+    endpoint="https://app.langwatch.ai/api/otel/v1/traces",
+    headers={"Authorization": "Bearer your-langwatch-api-key"},
+)
+provider = TracerProvider()
+provider.add_span_processor(BatchSpanProcessor(exporter))
+
+ops.configure(tracer_provider=provider)
+
+# Record the model, messages and token counts of every LLM call
+ops.instrument_llm()
+```
+
 ### OTLP Exporter
 
 Export to any OpenTelemetry collector (Jaeger, Zipkin, Grafana Tempo, Datadog, etc.):
