@@ -317,3 +317,18 @@ def test_create_wrapper_model_unhashable_annotated_metadata() -> None:
     wrapper = create_wrapper_model(Annotated[str, {"local_metadata": "example"}])
 
     assert wrapper(output="hello").output == "hello"
+
+
+def test_is_primitive_type_unhashable_annotated_metadata() -> None:
+    """Unhashable Annotated metadata must not crash the primitive check.
+
+    ``llm.format`` gates on ``is_primitive_type`` before calling
+    ``create_wrapper_model``, so crashing here makes the unhashable-metadata
+    support above unreachable through the public API.
+    """
+    assert is_primitive_type(Annotated[str, {"local_metadata": "example"}])
+    assert is_primitive_type(Annotated[int, ["local_metadata"]])
+    # Controls: hashable metadata and bare primitives still classify.
+    assert is_primitive_type(Annotated[str, "description"])
+    assert is_primitive_type(str)
+    assert not is_primitive_type({"not": "a type"})

@@ -103,11 +103,15 @@ def is_primitive_type(
     }
     special_types: set[Any] = {Annotated, Literal, Union, UnionType}
 
-    return (
-        (inspect.isclass(type_) and issubclass(type_, Enum))
-        or type_ in primitive_types
-        or get_origin(type_) in primitive_types.union(special_types)
-    )
+    if inspect.isclass(type_) and issubclass(type_, Enum):
+        return True
+    if get_origin(type_) in primitive_types.union(special_types):
+        return True
+    try:
+        return type_ in primitive_types
+    except TypeError:
+        # Unhashable value that is not a bare primitive type.
+        return False
 
 
 def _get_type_name(type_: Any) -> str:  # noqa: ANN401
