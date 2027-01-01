@@ -16,7 +16,7 @@ from typing import (
 )
 from typing_extensions import TypeIs
 
-from pydantic import create_model
+from pydantic import RootModel, create_model
 
 PrimitiveType: TypeAlias = (
     str
@@ -68,9 +68,10 @@ def is_primitive_type(
     - Literal types
     - Union types (including Optional)
     - Annotated types
+    - RootModel subclasses, whose JSON may be a list or any other non-object value
 
     Returns False for:
-    - BaseModel subclasses (already have model_json_schema)
+    - Other BaseModel subclasses (already have an object model_json_schema)
     - None/NoneType
 
     Args:
@@ -104,7 +105,7 @@ def is_primitive_type(
     special_types: set[Any] = {Annotated, Literal, Union, UnionType}
 
     return (
-        (inspect.isclass(type_) and issubclass(type_, Enum))
+        (inspect.isclass(type_) and issubclass(type_, (Enum, RootModel)))
         or type_ in primitive_types
         or get_origin(type_) in primitive_types.union(special_types)
     )

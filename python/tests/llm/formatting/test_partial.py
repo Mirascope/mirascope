@@ -2,7 +2,7 @@
 
 from typing import Union, cast
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, RootModel
 from pydantic.alias_generators import to_camel
 
 from mirascope import llm
@@ -255,3 +255,24 @@ def test_partial_keeps_field_aliases() -> None:
     assert (
         partial.model_dump(by_alias=True)["serializedTitle"] == "The Name of the Wind"
     )
+
+
+def test_partial_root_model() -> None:
+    class Book(BaseModel):
+        title: str
+        author: str
+
+    class Books(RootModel[list[Book]]): ...
+
+    class Shelf(BaseModel):
+        name: str
+        books: Books
+
+    PartialShelf = cast(type[Shelf], llm.Partial[Shelf])
+    partial = PartialShelf.model_validate(
+        {"books": [{"title": "Mistborn"}]},
+    )
+    assert partial.model_dump() == {
+        "name": None,
+        "books": [{"title": "Mistborn", "author": None}],
+    }

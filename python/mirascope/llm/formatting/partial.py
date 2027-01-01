@@ -12,7 +12,7 @@ import inspect
 from types import UnionType
 from typing import Any, Generic, NoReturn, Union, cast, get_args, get_origin
 
-from pydantic import BaseModel, Field, create_model
+from pydantic import BaseModel, Field, RootModel, create_model
 
 from .format import FormattableT
 
@@ -133,9 +133,11 @@ class Partial(Generic[FormattableT]):
                 ),
             )
 
-        # Create new model with "Partial" prefix
+        # Create new model with "Partial" prefix. A `RootModel` stays one, since its
+        # JSON is the bare root value rather than an object with a "root" key.
+        base = RootModel if issubclass(wrapped_class, RootModel) else BaseModel
         partial_model = create_model(
-            f"Partial{wrapped_class.__name__}", __base__=BaseModel, **partial_fields
+            f"Partial{wrapped_class.__name__}", __base__=base, **partial_fields
         )
 
         # Cache the generated model
