@@ -118,6 +118,16 @@ def get_qualified_name(fn: Callable[..., Any]) -> str:
     return f"{base_name}{method_suffix}"
 
 
+def _signature_for_binding(
+    signature: inspect.Signature, wants_span: bool
+) -> inspect.Signature:
+    """Returns the signature without the injected `trace_ctx` parameter, if any."""
+    params = list(signature.parameters.values())
+    if wants_span and params and params[0].kind != inspect.Parameter.VAR_POSITIONAL:
+        return signature.replace(parameters=params[1:])
+    return signature
+
+
 def extract_arguments(
     fn: Callable[P, Any],
     *args: P.args,
@@ -133,17 +143,21 @@ def extract_arguments(
     decorator and shouldn't be recorded in span attributes.
     """
     # Use original function signature for Call methods
-    fn = get_original_fn(fn)
-    signature = inspect.signature(fn)
+    original_fn = get_original_fn(fn)
+    wants_span = fn_wants_span(original_fn)
+    signature = _signature_for_binding(inspect.signature(original_fn), wants_span)
 
-    # If function wants span injection, skip the first parameter
-    if fn_wants_span(fn):
-        params = list(signature.parameters.values())
-        if params:
-            remaining_params = params[1:]
-            signature = signature.replace(parameters=remaining_params)
-
-    bound_arguments = signature.bind(*args, **kwargs)
+    try:
+        bound_arguments = signature.bind(*args, **kwargs)
+    except TypeError:
+        # A `functools.wraps` decorator may add or remove arguments, in which case
+        # the caller's arguments only fit the outer function's own signature.
+        if original_fn is fn:
+            raise
+        signature = _signature_for_binding(
+            inspect.signature(fn, follow_wrapped=False), wants_span
+        )
+        bound_arguments = signature.bind(*args, **kwargs)
     bound_arguments.apply_defaults()
 
     arg_types: dict[str, str] = {}
