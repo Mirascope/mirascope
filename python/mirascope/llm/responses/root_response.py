@@ -184,6 +184,21 @@ class RootResponse(Generic[ToolkitT, FormattableT], ABC):
                     original_exception=e,
                 ) from e
 
+    def _parse_partial_or_unavailable(
+        self,
+    ) -> FormattableT | Partial[FormattableT] | None | _utils._PartialUnavailable:
+        """Like parse(partial=True), but distinguishes explicit null from unavailable."""
+        if self.format is None:
+            return _utils.PARTIAL_UNAVAILABLE
+        formattable = self.format.formattable
+        if (
+            is_output_parser(formattable)
+            or formattable is None
+            or formattable is NoneType
+        ):
+            return _utils.PARTIAL_UNAVAILABLE
+        return _utils.parse_partial_json_or_unavailable(self.text(""), formattable)
+
     def text(self, sep: str = "\n") -> str:
         """Return all text content from this response as a single string.
 
