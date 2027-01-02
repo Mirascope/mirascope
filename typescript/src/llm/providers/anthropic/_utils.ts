@@ -47,6 +47,7 @@ import {
   ServerError,
   TimeoutError,
 } from "@/llm/exceptions";
+import { formatToolCallAsText } from "@/llm/providers/_utils";
 import { modelName } from "@/llm/providers/anthropic/model-id";
 import { ParamHandler, type ProviderErrorMap } from "@/llm/providers/base";
 import { FinishReason } from "@/llm/responses/finish-reason";
@@ -447,7 +448,7 @@ export function encodeMessages(
 
   // Extract system message
   const nonSystemMessages: Message[] = [];
-  for (const message of messages) {
+  for (const message of messages.map(formatToolCallAsText)) {
     if (message.role === "system") {
       system = message.content.text;
     } else {

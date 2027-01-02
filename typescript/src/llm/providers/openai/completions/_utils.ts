@@ -33,6 +33,7 @@ import type { Usage } from "@/llm/responses/usage";
 import type { ToolSchema, Tools } from "@/llm/tools";
 
 import { FeatureNotSupportedError } from "@/llm/exceptions";
+import { formatToolCallAsText } from "@/llm/providers/_utils";
 import { ParamHandler } from "@/llm/providers/base";
 import { cacheWriteTokens } from "@/llm/providers/openai/_utils/cache-write";
 import { modelName } from "@/llm/providers/openai/model-id";
@@ -218,7 +219,7 @@ export function encodeMessages(
   const expectedProviderModelName =
     providerModelName ?? (modelId ? modelName(modelId, "completions") : null);
 
-  for (const message of messages) {
+  for (const message of messages.map(formatToolCallAsText)) {
     if (message.role === "system") {
       openaiMessages.push({
         role: "system",
