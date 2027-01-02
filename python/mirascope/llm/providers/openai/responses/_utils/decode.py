@@ -197,31 +197,64 @@ class _OpenAIResponsesChunkProcessor:
                 self.item_call_ids[item_id] = call_id
         return call_id
 
+    def _close_open_content(self) -> ChunkIterator:
+        """Close any currently open text, thought, or tool call block."""
+        if self.current_content_type == "text":
+            yield TextEndChunk()
+        elif self.current_content_type == "thought":
+            if self.include_thoughts:
+                yield ThoughtEndChunk()
+        elif self.current_content_type == "tool_call":
+            for call_id in (
+                *self.item_call_ids.values(),
+                *self.unnamed_call_ids.values(),
+            ):
+                yield ToolCallEndChunk(id=call_id)
+            self.item_call_ids.clear()
+            self.unnamed_call_ids.clear()
+        self.current_content_type = None
+
     def process_chunk(self, event: ResponseStreamEvent) -> ChunkIterator:
         """Process a single OpenAI Responses stream event and yield the appropriate content chunks."""
         yield RawStreamEventChunk(raw_stream_event=event)
 
         if hasattr(event, "type"):
             if event.type == "response.output_text.delta":
-                if not self.current_content_type:
+                if self.current_content_type != "text":
+                    yield from self._close_open_content()
                     yield TextStartChunk()
                     self.current_content_type = "text"
                 yield TextChunk(delta=event.delta)
             elif event.type == "response.output_text.done":
-                yield TextEndChunk()
-                self.current_content_type = None
-            if event.type == "response.refusal.delta":
-                if not self.current_content_type:
+                if self.current_content_type == "text":
+                    yield TextEndChunk()
+                    self.current_content_type = None
+                elif event.text:
+                    yield from self._close_open_content()
+                    yield TextStartChunk()
+                    yield TextChunk(delta=event.text)
+                    yield TextEndChunk()
+            elif event.type == "response.refusal.delta":
+                if self.current_content_type != "text":
+                    yield from self._close_open_content()
                     yield TextStartChunk()
                     self.current_content_type = "text"
                 yield TextChunk(delta=event.delta)
             elif event.type == "response.refusal.done":
-                yield TextEndChunk()
                 self.refusal_encountered = True
-                self.current_content_type = None
+                if self.current_content_type == "text":
+                    yield TextEndChunk()
+                    self.current_content_type = None
+                elif event.refusal:
+                    yield from self._close_open_content()
+                    yield TextStartChunk()
+                    yield TextChunk(delta=event.refusal)
+                    yield TextEndChunk()
             elif event.type == "response.output_item.added":
                 item = event.item
                 if item.type == "function_call":
+                    if self.current_content_type != "tool_call":
+                        yield from self._close_open_content()
                     if item.id is not None:
                         self.item_call_ids[item.id] = item.call_id
                     else:
@@ -248,7 +281,8 @@ class _OpenAIResponsesChunkProcessor:
                 event.type == "response.reasoning_text.delta"
                 or event.type == "response.reasoning_summary_text.delta"
             ):
-                if not self.current_content_type:
+                if self.current_content_type != "thought":
+                    yield from self._close_open_content()
                     if self.include_thoughts:
                         yield ThoughtStartChunk()
                     self.current_content_type = "thought"
@@ -258,10 +292,17 @@ class _OpenAIResponsesChunkProcessor:
                 event.type == "response.reasoning_summary_text.done"
                 or event.type == "response.reasoning_text.done"
             ):
-                if self.include_thoughts:
+                if self.current_content_type == "thought":
+                    if self.include_thoughts:
+                        yield ThoughtEndChunk()
+                    self.current_content_type = None
+                elif event.text and self.include_thoughts:
+                    yield from self._close_open_content()
+                    yield ThoughtStartChunk()
+                    yield ThoughtChunk(delta=event.text)
                     yield ThoughtEndChunk()
-                self.current_content_type = None
             elif event.type == "response.incomplete":
+                yield from self._close_open_content()
                 details = event.response.incomplete_details
                 reason = (details and details.reason) or ""
                 finish_reason = INCOMPLETE_DETAILS_TO_FINISH_REASON.get(reason)
@@ -269,6 +310,7 @@ class _OpenAIResponsesChunkProcessor:
                     yield FinishReasonChunk(finish_reason=finish_reason)
                 yield from self._finalize(event.response)
             elif event.type == "response.completed":
+                yield from self._close_open_content()
                 yield from self._finalize(event.response)
             elif event.type == "response.failed":
                 raise _failed_response_error(event.response)
