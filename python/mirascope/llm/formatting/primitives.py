@@ -105,8 +105,8 @@ def is_primitive_type(
 
     return (
         (inspect.isclass(type_) and issubclass(type_, Enum))
-        or type_ in primitive_types
         or get_origin(type_) in primitive_types.union(special_types)
+        or type_ in primitive_types
     )
 
 
