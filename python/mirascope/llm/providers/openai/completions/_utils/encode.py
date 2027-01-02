@@ -192,8 +192,41 @@ def _raw_message_has_format_tool(raw_message: object) -> bool:
     )
 
 
+class _ChatCompletionAssistantMessageParamWithReasoning(
+    openai_types.ChatCompletionAssistantMessageParam, total=False
+):
+    """Assistant message param extended with OpenAI-compatible `reasoning_content`."""
+
+    reasoning_content: str
+
+
+def _extract_reasoning_content(
+    message: AssistantMessage,
+    model_id: OpenAIModelId,
+    provider_id: str,
+    encode_thoughts_as_text: bool,
+) -> str | None:
+    """Extract `reasoning_content` from `raw_message` for same-provider, same-model replay."""
+    if (
+        encode_thoughts_as_text
+        or message.provider_id != provider_id
+        or message.model_id != model_id
+        or not isinstance(message.raw_message, dict)
+    ):
+        return None
+    reasoning_content = cast(dict[str, object], message.raw_message).get(
+        "reasoning_content"
+    )
+    if isinstance(reasoning_content, str):
+        return reasoning_content
+    return None
+
+
 def _encode_assistant_message(
-    message: AssistantMessage, model_id: OpenAIModelId, encode_thoughts_as_text: bool
+    message: AssistantMessage,
+    model_id: OpenAIModelId,
+    encode_thoughts_as_text: bool,
+    provider_id: str,
 ) -> openai_types.ChatCompletionAssistantMessageParam:
     """Convert Mirascope `AssistantMessage` to OpenAI `ChatCompletionAssistantMessageParam`."""
 
@@ -201,7 +234,8 @@ def _encode_assistant_message(
         message.provider_id in ("openai", "openai:completions")
         and message.provider_model_name
         == model_name(model_id=model_id, api_mode="completions")
-        and message.raw_message
+        and isinstance(message.raw_message, dict)
+        and "role" in message.raw_message
         and not encode_thoughts_as_text
         and not _raw_message_has_format_tool(message.raw_message)
     ):
@@ -247,14 +281,20 @@ def _encode_assistant_message(
     elif text_params:
         content = text_params
 
-    message_params: openai_types.ChatCompletionAssistantMessageParam = {
+    message_params: _ChatCompletionAssistantMessageParamWithReasoning = {
         "role": "assistant",
         "content": content,
     }
     if tool_call_params:
         message_params["tool_calls"] = tool_call_params
+    if (
+        reasoning_content := _extract_reasoning_content(
+            message, model_id, provider_id, encode_thoughts_as_text
+        )
+    ) is not None:
+        message_params["reasoning_content"] = reasoning_content
 
-    return openai_types.ChatCompletionAssistantMessageParam(**message_params)
+    return message_params
 
 
 def _encode_message(
@@ -274,7 +314,11 @@ def _encode_message(
     elif message.role == "user":
         return _encode_user_message(message, model_id, feature_info, provider_id)
     elif message.role == "assistant":
-        return [_encode_assistant_message(message, model_id, encode_thoughts_as_text)]
+        return [
+            _encode_assistant_message(
+                message, model_id, encode_thoughts_as_text, provider_id
+            )
+        ]
     else:
         raise ValueError(f"Unsupported role: {message.role}")  # pragma: no cover
 

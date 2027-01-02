@@ -23,6 +23,7 @@ from .....responses import (
     ChunkIterator,
     FinishReason,
     FinishReasonChunk,
+    RawMessageChunk,
     RawStreamEventChunk,
     Usage,
     UsageDeltaChunk,
@@ -131,6 +132,15 @@ class _OpenAIChunkProcessor:
         self.index_slots: dict[int, int] = {}
         self.last_tool_slot = 0
         self.refusal_encountered = False
+        self.reasoning_parts: list[str] = []
+
+    def raw_message_chunk(self) -> RawMessageChunk | None:
+        """Build a RawMessageChunk for accumulated reasoning_content, if any."""
+        if not self.reasoning_parts:
+            return None
+        return RawMessageChunk(
+            raw_message={"reasoning_content": "".join(self.reasoning_parts)}
+        )
 
     def _tool_call_index(
         self, tool_call_delta: openai_types.chat_completion_chunk.ChoiceDeltaToolCall
@@ -202,6 +212,10 @@ class _OpenAIChunkProcessor:
             return  # pragma: no cover
 
         delta = choice.delta
+
+        reasoning_content = getattr(delta, "reasoning_content", None)
+        if isinstance(reasoning_content, str) and reasoning_content:
+            self.reasoning_parts.append(reasoning_content)
 
         content = delta.content or delta.refusal
         if delta.refusal:
@@ -284,6 +298,8 @@ def decode_stream(
     processor = _OpenAIChunkProcessor()
     for chunk in openai_stream:
         yield from processor.process_chunk(chunk)
+    if (raw_chunk := processor.raw_message_chunk()) is not None:
+        yield raw_chunk
 
 
 async def decode_async_stream(
@@ -294,3 +310,5 @@ async def decode_async_stream(
     async for chunk in openai_stream:
         for item in processor.process_chunk(chunk):
             yield item
+    if (raw_chunk := processor.raw_message_chunk()) is not None:
+        yield raw_chunk
