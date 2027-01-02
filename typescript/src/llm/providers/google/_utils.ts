@@ -46,6 +46,7 @@ import {
   RateLimitError,
   ServerError,
 } from "@/llm/exceptions";
+import { formatToolCallAsText } from "@/llm/providers/_utils";
 import { ParamHandler, type ProviderErrorMap } from "@/llm/providers/base";
 import { modelName } from "@/llm/providers/google/model-id";
 import { MODELS_WITHOUT_STRUCTURED_OUTPUT_AND_TOOLS_SUPPORT } from "@/llm/providers/google/model-info";
@@ -411,7 +412,7 @@ export function encodeMessages(
   let systemInstruction: ContentUnion | undefined;
   const contents: Content[] = [];
 
-  for (const message of messages) {
+  for (const message of messages.map(formatToolCallAsText)) {
     if (message.role === "system") {
       systemInstruction = message.content.text;
     } else if (message.role === "user") {

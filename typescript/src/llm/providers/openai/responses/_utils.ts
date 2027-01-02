@@ -34,6 +34,7 @@ import type { ToolSchema, Tools } from "@/llm/tools";
 
 import { uint8ArrayToBase64 } from "@/llm/content/image";
 import { APIError, FeatureNotSupportedError } from "@/llm/exceptions";
+import { formatToolCallAsText } from "@/llm/providers/_utils";
 import { ParamHandler } from "@/llm/providers/base";
 import { cacheWriteTokens } from "@/llm/providers/openai/_utils/cache-write";
 import { modelName } from "@/llm/providers/openai/model-id";
@@ -183,7 +184,7 @@ export function encodeMessages(
   const inputItems: ResponseInputItem[] = [];
   const expectedProviderModelName = modelName(modelId, "responses");
 
-  for (const message of messages) {
+  for (const message of messages.map(formatToolCallAsText)) {
     if (message.role === "system") {
       inputItems.push({
         role: "developer",
