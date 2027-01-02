@@ -1,6 +1,7 @@
 """Utilities for response classes."""
 
 import json
+from collections.abc import Iterator
 from typing import cast
 
 import jiter
@@ -13,6 +14,60 @@ from ..formatting import (
     create_wrapper_model,
     is_primitive_type,
 )
+
+_JSON_CODE_BLOCK_MARKER = "```json"
+
+
+def _iter_outside_json_strings(
+    text: str,
+    *,
+    require_open_container: bool = False,
+    reset_on_newline: bool = False,
+) -> Iterator[tuple[int, str]]:
+    """Yield ``(index, char)`` pairs that fall outside JSON string literals."""
+    depth = 0
+    in_string = False
+    escaped = False
+
+    for i, char in enumerate(text):
+        if in_string:
+            if reset_on_newline and char in ("\n", "\r"):
+                # Raw line breaks cannot appear inside valid JSON string literals,
+                # so treat this as prose with an unmatched quote rather than a string.
+                in_string = False
+                escaped = False
+            elif escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                in_string = False
+            continue
+
+        if char == '"' and (not require_open_container or depth > 0):
+            in_string = True
+            continue
+
+        if char in ("{", "["):
+            depth += 1
+        elif char in ("}", "]") and depth > 0:
+            depth -= 1
+
+        yield i, char
+
+
+def _find_json_code_block_start(text: str) -> int:
+    """Return the index of the first ```` ```json ```` marker outside a JSON string literal."""
+    if _JSON_CODE_BLOCK_MARKER not in text:
+        return -1
+
+    for i, char in _iter_outside_json_strings(
+        text, require_open_container=True, reset_on_newline=True
+    ):
+        if char == "`" and text.startswith(_JSON_CODE_BLOCK_MARKER, i):
+            return i
+
+    return -1
 
 
 def _strip_json_preamble(text: str) -> str | None:
@@ -30,8 +85,7 @@ def _strip_json_preamble(text: str) -> str | None:
     Returns:
         Text starting from the opening `{`, or None if no `{` found.
     """
-    code_block_start_marker = "```json"
-    code_block_start = text.find(code_block_start_marker)
+    code_block_start = _find_json_code_block_start(text)
     if code_block_start > -1:
         # Discard text prior to code block; it takes precedence over brackets that
         # may be found before it.
@@ -68,29 +122,13 @@ def extract_serialized_json(text: str) -> str:
 
     # Find the matching closing brace
     brace_count = 0
-    in_string = False
-    escaped = False
-
-    for i, char in enumerate(stripped):
-        if escaped:
-            escaped = False
-            continue
-
-        if char == "\\":
-            escaped = True
-            continue
-
-        if char == '"' and not escaped:
-            in_string = not in_string
-            continue
-
-        if not in_string:
-            if char == "{":
-                brace_count += 1
-            elif char == "}":
-                brace_count -= 1
-                if brace_count == 0:
-                    return stripped[: i + 1]
+    for i, char in _iter_outside_json_strings(stripped):
+        if char == "{":
+            brace_count += 1
+        elif char == "}":
+            brace_count -= 1
+            if brace_count == 0:
+                return stripped[: i + 1]
 
     raise json.JSONDecodeError("No JSON object found: missing '}'", text, len(text))
 

@@ -1,5 +1,6 @@
 """Unit tests for structured streaming with mocked chunks."""
 
+import json
 from collections.abc import Sequence
 from typing import Any, cast
 
@@ -569,3 +570,68 @@ class TestStructuredStreamEdgeCases:
         assert len(final_partial) >= 2
         assert final_partial[0] == "item1"
         assert final_partial[1] == "item2"
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "snippet"),
+    [
+        ("", "", "```json\n[1,2]\n```"),
+        ("```json\n", "\n```", 'quoted "text" with ``` and a backslash \\'),
+        ('Preamble with "quotation and [note] ```json ', " ``` after", "works"),
+        (
+            'The [ symbol means inclusive. "Here is the answer:\n```json\n',
+            '\n```\n"',
+            "works",
+        ),
+        (
+            'The [ symbol means inclusive. "Here is the answer:\r\n \t```json\r\n',
+            "\r\n```",
+            "works",
+        ),
+        (
+            'The [ symbol means inclusive. "Here is the answer:\r```json\r',
+            "\r```",
+            "works",
+        ),
+        (
+            'The [ symbol means inclusive. "Here is the answer:\n```json\n',
+            "",
+            "works",
+        ),
+    ],
+    ids=[
+        "raw-json-with-markdown-excerpt",
+        "outer-fence-with-backticks-and-backslash",
+        "inline-fence-after-prose",
+        "line-leading-fence-after-quoted-preamble",
+        "indented-crlf-fence-after-quoted-preamble",
+        "cr-separated-fence-after-quoted-preamble",
+        "unclosed-fence-after-quoted-preamble",
+    ],
+)
+def test_structured_stream_with_quoted_markdown_delimiters(
+    before: str, after: str, snippet: str
+) -> None:
+    """Preserve quoted Markdown fences through char-by-char streaming and final parse."""
+
+    class Snippet(BaseModel):
+        snippet: str
+
+    expected = {"snippet": snippet}
+    text = before + json.dumps(expected) + after
+    chunks: list[llm.StreamResponseChunk] = [
+        llm.TextStartChunk(),
+        *(llm.TextChunk(delta=ch) for ch in text),
+        llm.TextEndChunk(),
+    ]
+    response = create_sync_stream_response_with_format(
+        chunks=chunks, format=llm.format(Snippet, mode="json")
+    )
+
+    partials = list(response.structured_stream())
+    assert partials
+    assert isinstance(partials[-1], BaseModel)
+    assert partials[-1].model_dump() == expected
+    parsed = response.parse()
+    assert isinstance(parsed, BaseModel)
+    assert parsed.model_dump() == expected
