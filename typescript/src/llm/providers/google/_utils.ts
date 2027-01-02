@@ -203,7 +203,9 @@ function processContentParts(
           functionCall: {
             id: part.id !== UNKNOWN_TOOL_ID ? part.id : undefined,
             name: part.name,
-            args: JSON.parse(part.args) as Record<string, unknown>,
+            args: part.args.trim()
+              ? (JSON.parse(part.args) as Record<string, unknown>)
+              : {},
           },
         });
         break;

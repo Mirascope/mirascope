@@ -1428,3 +1428,24 @@ it("omits undefined fields when serializing a response", () => {
     content: [{ type: "text", text: "hi" }],
   });
 });
+
+it("encodes tool_call with empty or whitespace args as empty object", () => {
+  const message = assistant(
+    [
+      { type: "tool_call", id: "call_1", name: "get_time", args: "" },
+      { type: "tool_call", id: "call_2", name: "ping", args: "   " },
+    ],
+    { modelId: null, providerId: null },
+  );
+  const result = encodeMessages([message], "anthropic/claude-haiku-4-5");
+  expect(result.messages[0]?.content).toEqual([
+    { type: "tool_use", id: "call_1", name: "get_time", input: {} },
+    {
+      type: "tool_use",
+      id: "call_2",
+      name: "ping",
+      input: {},
+      cache_control: { type: "ephemeral" },
+    },
+  ]);
+});

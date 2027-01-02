@@ -25,7 +25,7 @@ import {
   FeatureNotSupportedError,
 } from "@/llm/exceptions";
 import { defineFormat } from "@/llm/formatting";
-import { user } from "@/llm/messages";
+import { assistant, user } from "@/llm/messages";
 import { FinishReason } from "@/llm/responses/finish-reason";
 import { WebSearchTool } from "@/llm/tools";
 
@@ -683,4 +683,19 @@ it("sends recursive strict output as an independent JSON Schema", () => {
       format,
     ),
   ).toThrow(FeatureNotSupportedError);
+});
+
+it("encodes tool_call with empty or whitespace args as empty object", () => {
+  const message = assistant(
+    [
+      { type: "tool_call", id: "call_1", name: "get_time", args: "" },
+      { type: "tool_call", id: "call_2", name: "ping", args: "   " },
+    ],
+    { modelId: null, providerId: null },
+  );
+  const result = encodeMessages([message], "google/gemini-2.5-flash");
+  expect(result.contents[0]?.parts).toEqual([
+    { functionCall: { id: "call_1", name: "get_time", args: {} } },
+    { functionCall: { id: "call_2", name: "ping", args: {} } },
+  ]);
 });

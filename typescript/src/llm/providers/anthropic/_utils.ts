@@ -308,7 +308,9 @@ function processContentParts(
           type: "tool_use",
           id: part.id,
           name: part.name,
-          input: JSON.parse(part.args) as Record<string, unknown>,
+          input: part.args.trim()
+            ? (JSON.parse(part.args) as Record<string, unknown>)
+            : {},
           ...(shouldAddCache && { cache_control: { type: "ephemeral" } }),
         });
         break;
