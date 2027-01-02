@@ -10,6 +10,7 @@ import httpx
 import openai
 import pytest
 from inline_snapshot import snapshot
+from opentelemetry import trace
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from pydantic import BaseModel, Field
@@ -36,16 +37,23 @@ def _math_messages() -> list[llm.Message]:
 @pytest.mark.vcr()
 def test_model_stream_exports_genai_span(
     span_exporter: InMemorySpanExporter,
+    tracer: trace.Tracer,
 ) -> None:
-    """Test that streaming a model call exports the correct OpenTelemetry span."""
+    """The model span stays open without becoming current in the caller."""
     ops.instrument_llm()
     model = llm.Model(model_id="openai/gpt-4o")
 
-    response = model.stream(_math_messages())
-    response.finish()
+    with tracer.start_as_current_span("caller") as caller:
+        response = model.stream(_math_messages())
+        next(response.chunk_stream())
+        current = trace.get_current_span()
+        assert not span_exporter.get_finished_spans()
+        response.finish()
 
-    spans = span_exporter.get_finished_spans()
-    assert len(spans) == 1
+        assert current is caller
+        spans = span_exporter.get_finished_spans()
+        assert len(spans) == 1
+        assert spans[0].parent == caller.get_span_context()
 
 
 @pytest.mark.vcr()

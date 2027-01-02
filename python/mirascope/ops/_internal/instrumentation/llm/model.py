@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import weakref
-from collections.abc import AsyncIterator, Iterator, Sequence
+from collections.abc import AsyncIterator, Generator, Iterator, Sequence
 from contextlib import AbstractContextManager
+from contextvars import copy_context
 from functools import wraps
 from types import TracebackType
 from typing import (
@@ -483,7 +484,7 @@ def _attach_stream_span_handlers(
             )
         span_cm.__exit__(exc_type, exc, tb)
 
-    def _wrapped_iterator() -> Iterator[StreamResponseChunk]:
+    def _stream_in_span() -> Generator[StreamResponseChunk, None, None]:
         with otel_trace.use_span(span, end_on_exit=False):
             try:
                 yield from chunk_iterator
@@ -494,6 +495,16 @@ def _attach_stream_span_handlers(
                 _close_span(None, None, None)
             finally:
                 _close_span(None, None, None)
+
+    def _wrapped_iterator() -> Iterator[StreamResponseChunk]:
+        # Keep provider spans active across reads, but restore the caller's span at each yield.
+        context = copy_context()
+        stream = _stream_in_span()
+        try:
+            while (chunk := context.run(next, stream, None)) is not None:
+                yield chunk
+        finally:
+            context.run(stream.close)
 
     response._chunk_iterator = _wrapped_iterator()
 
