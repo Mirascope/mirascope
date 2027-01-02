@@ -2,6 +2,9 @@
 
 import os
 import subprocess
+import tempfile
+from pathlib import Path
+from typing import Any
 from unittest.mock import Mock, patch
 from uuid import UUID
 
@@ -39,6 +42,7 @@ from .closure_test_functions import (
     multi_decorated_fn,
     multi_decorator_with_version_fn,
     nested_class_guard_fn,
+    non_ascii_fn,
     ops_version_decorated_empty_parens_fn,
     ops_version_decorated_fn,
     ops_version_decorated_with_tags_fn,
@@ -1550,3 +1554,31 @@ def version_first_multi_decorator_fn() -> str:
     assert "@version" not in closure.code
     assert "@test_decorator" in closure.code
     assert closure.dependencies == snapshot({})
+
+
+def test_non_ascii_fn(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Test that non-ASCII source goes through ruff as UTF-8 in any locale."""
+    named_temporary_file = tempfile.NamedTemporaryFile
+    read_text = Path.read_text
+
+    def locale_temporary_file(*args: Any, **kwargs: Any) -> Any:
+        if "b" not in kwargs.get("mode", "w+b"):
+            kwargs.setdefault("encoding", "cp1252")
+        return named_temporary_file(*args, **kwargs)
+
+    def locale_read_text(self: Path, *args: Any, **kwargs: Any) -> str:
+        if not args:
+            kwargs.setdefault("encoding", "cp1252")
+        return read_text(self, *args, **kwargs)
+
+    # Text files opened without an encoding behave as on a Windows host.
+    monkeypatch.setattr(tempfile, "NamedTemporaryFile", locale_temporary_file)
+    monkeypatch.setattr(Path, "read_text", locale_read_text)
+    Closure.from_fn.cache_clear()
+    closure = Closure.from_fn(non_ascii_fn)
+    assert closure.code == snapshot(
+        """\
+def non_ascii_fn() -> str:
+    return "Réponds en français, 用中文回答 🚀"
+"""
+    )
