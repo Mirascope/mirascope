@@ -5,7 +5,7 @@ from typing import Any, cast
 
 import pytest
 from inline_snapshot import snapshot
-from pydantic import BaseModel
+from pydantic import BaseModel, RootModel
 
 from mirascope import llm
 
@@ -569,3 +569,40 @@ class TestStructuredStreamEdgeCases:
         assert len(final_partial) >= 2
         assert final_partial[0] == "item1"
         assert final_partial[1] == "item2"
+
+
+@pytest.mark.parametrize("mode", ["strict", "json", "tool"])
+def test_structured_stream_root_model(mode: llm.FormattingMode) -> None:
+    """A `RootModel` is described as an object, then streamed and parsed as its root."""
+
+    class Book(BaseModel):
+        title: str
+        year: int
+
+    class Books(RootModel[list[Book]]): ...
+
+    format = llm.format(Books, mode=mode)
+    assert format is not None
+    assert format.create_tool_schema().parameters.properties == {
+        "output": {"$ref": "#/$defs/Books"}
+    }
+
+    response = create_sync_stream_response_with_format(
+        chunks=[
+            llm.TextStartChunk(),
+            llm.TextChunk(delta='{"output": [{"title": "Emma"'),
+            llm.TextChunk(delta=', "year": 1815}]}'),
+            llm.TextEndChunk(),
+        ],
+        format=format,
+    )
+    partials = [
+        cast(BaseModel, partial).model_dump()
+        for partial in response.structured_stream()
+    ]
+
+    assert partials == [
+        [{"title": "Emma", "year": None}],
+        [{"title": "Emma", "year": 1815}],
+    ]
+    assert response.parse() == Books([Book(title="Emma", year=1815)])

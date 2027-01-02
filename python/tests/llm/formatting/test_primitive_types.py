@@ -4,7 +4,7 @@ from enum import Enum
 from typing import Annotated, Literal, Optional, cast
 
 import pytest
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, RootModel, ValidationError
 
 from mirascope.llm.formatting import Partial
 from mirascope.llm.formatting.primitives import create_wrapper_model, is_primitive_type
@@ -79,6 +79,15 @@ def test_is_primitive_type_base_model() -> None:
     """Test that BaseModel subclasses are NOT primitives."""
     assert is_primitive_type(Book) is False
     assert is_primitive_type(BaseModel) is False
+
+
+def test_is_primitive_type_root_model() -> None:
+    """Test that RootModel subclasses are wrapped like primitives."""
+
+    class Books(RootModel[list[Book]]): ...
+
+    assert is_primitive_type(Books) is True
+    assert is_primitive_type(RootModel[list[int]]) is True
 
 
 def test_is_primitive_type_none() -> None:
