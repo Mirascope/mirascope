@@ -44,6 +44,12 @@ async with llm.mcp.streamable_http_client("https://example.com/mcp") as client:
     tools = await client.list_tools()
 ```
 
+If you know which tool to call, use `client.session.call_tool()` directly without starting a model. This Python example reads a public page as Markdown through the [Context.dev MCP server](https://docs.context.dev/install-mcp.md) and prints a bounded preview. Install the `mirascope[mcp]` extra, then run `uv run --extra mcp python examples/mcp/direct_page_read.py` from the repository's `python/` directory.
+
+Run the example only for public URLs you intend to share with the remote server. No model or Context.dev key is needed for this [rate-limited interactive trial](https://docs.context.dev/keyless.md); use authenticated access for production traffic.
+
+<CodeExample file="python/examples/mcp/direct_page_read.py" />
+
 ### stdio
 
 For local MCP servers that run as subprocesses. The client launches the process and communicates via stdin/stdout:
