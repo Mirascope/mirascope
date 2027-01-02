@@ -1,9 +1,12 @@
 """Tests for XAIProvider."""
 
+import logging
 import os
 
 import pytest
 
+from mirascope import llm
+from mirascope.llm.providers.openai.responses._utils.encode import encode_request
 from mirascope.llm.providers.xai import XAIModelId, XAIProvider
 from mirascope.llm.providers.xai.model_id import XAI_KNOWN_MODELS
 
@@ -66,3 +69,36 @@ def test_xai_known_models_surface() -> None:
     assert sample in XAI_KNOWN_MODELS
     assert len(XAI_KNOWN_MODELS) > 0
     assert all(m.startswith("xai/") for m in XAI_KNOWN_MODELS)
+
+
+@pytest.mark.parametrize("model_id", ["xai/grok-2-latest", "xai/grok-4-latest"])
+def test_xai_encode_request_preserves_temperature_and_top_p(
+    model_id: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    """xAI Grok models should forward `temperature` and `top_p` without dropping them."""
+    with caplog.at_level(logging.WARNING):
+        _, _, kwargs = encode_request(
+            model_id=model_id,
+            messages=[llm.messages.user("Hello!")],
+            tools=llm.Toolkit(tools=[]),
+            format=None,
+            params={"temperature": 0.7, "top_p": 0.9},
+        )
+
+    assert kwargs.get("temperature") == 0.7
+    assert kwargs.get("top_p") == 0.9
+    assert not caplog.records
+
+
+def test_openai_reasoning_model_still_drops_temperature_and_top_p() -> None:
+    """OpenAI reasoning models should continue to drop `temperature` and `top_p`."""
+    _, _, kwargs = encode_request(
+        model_id="openai/o3",
+        messages=[llm.messages.user("Hello!")],
+        tools=llm.Toolkit(tools=[]),
+        format=None,
+        params={"temperature": 0.7, "top_p": 0.9},
+    )
+
+    assert "temperature" not in kwargs
+    assert "top_p" not in kwargs

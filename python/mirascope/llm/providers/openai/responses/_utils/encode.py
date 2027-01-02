@@ -362,7 +362,10 @@ def encode_request(
         }
     )
     encode_thoughts = False
-    is_reasoning_model = base_model_name not in NON_REASONING_MODELS
+    is_xai_model = model_id.startswith("xai/")
+    is_reasoning_model = (
+        not is_xai_model and base_model_name not in NON_REASONING_MODELS
+    )
 
     with _base_utils.ensure_all_params_accessed(
         params=params,
