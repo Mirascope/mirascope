@@ -389,8 +389,9 @@ export function buildRequestParams(
   tools?: Tools,
   format?: Format | null,
   params: Params = {},
+  providerId: string = "openai",
 ): ResponseCreateParamsNonStreaming {
-  return ParamHandler.with(params, "openai", modelId, (p) => {
+  return ParamHandler.with(params, providerId, modelId, (p) => {
     const thinkingConfig = p.get("thinking");
     const encodeThoughtsAsText = thinkingConfig?.encodeThoughtsAsText ?? false;
 
@@ -475,9 +476,9 @@ export function buildRequestParams(
     }
 
     // Reasoning models reject temperature/top_p on the Responses API
-    const isReasoningModel = !NON_REASONING_MODELS.has(
-      modelName(modelId, null),
-    );
+    const isXaiModel = providerId === "xai" || modelId.startsWith("xai/");
+    const isReasoningModel =
+      !isXaiModel && !NON_REASONING_MODELS.has(modelName(modelId, null));
 
     const temperature = p.get("temperature");
     if (temperature !== undefined) {
