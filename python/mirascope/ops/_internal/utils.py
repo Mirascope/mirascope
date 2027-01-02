@@ -11,6 +11,8 @@ from enum import Enum
 from typing import Any, TypeAlias, cast
 from uuid import UUID
 
+from pydantic import BaseModel
+
 from .protocols import P, fn_wants_span
 
 PrimitiveType: TypeAlias = str | int | float | bool
@@ -36,10 +38,19 @@ def _trace_json_value(value: object) -> object:
             for item in cast("list[object] | tuple[object, ...]", value)
         ]
     if isinstance(value, dict):
-        return {
-            _trace_json_value(key): _trace_json_value(item)
-            for key, item in cast("dict[object, object]", value).items()
-        }
+        normalized: dict[PrimitiveType | None, object] = {}
+        for key, item in cast("dict[object, object]", value).items():
+            normalized_key = _trace_json_value(key)
+            if normalized_key is not None and not isinstance(
+                normalized_key, PrimitiveType
+            ):
+                raise TypeError(
+                    f"Cannot serialize {type(key).__name__} as a trace JSON object key"
+                )
+            normalized[normalized_key] = _trace_json_value(item)
+        return normalized
+    if isinstance(value, BaseModel):
+        return _trace_json_value(value.model_dump(mode="python"))
     if is_dataclass(value) and not isinstance(value, type):
         return {
             field.name: _trace_json_value(getattr(value, field.name))
