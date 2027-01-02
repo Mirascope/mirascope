@@ -14,6 +14,8 @@ from typing import (
     runtime_checkable,
 )
 
+from pydantic import BaseModel
+
 from ...content import Text
 from ...messages import AssistantMessage, Message, SystemMessage, UserMessage
 from ...models.params import (
@@ -287,6 +289,8 @@ def _json_default(obj: object) -> object:
         return dict(cast(Mapping[str, object], obj))
     if isinstance(obj, Sequence) and not isinstance(obj, (str, bytes, bytearray)):
         return list(cast(Sequence[object], obj))
+    if isinstance(obj, BaseModel):
+        return obj.model_dump(mode="json")
     if isinstance(obj, _SupportsModelDump):
         return obj.model_dump()
     if isinstance(obj, _SupportsJson):

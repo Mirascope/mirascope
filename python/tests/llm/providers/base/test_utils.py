@@ -3,7 +3,7 @@
 from collections import UserDict, UserList
 from unittest.mock import patch
 
-from pydantic import BaseModel
+from pydantic import BaseModel, field_serializer
 
 from mirascope import llm
 from mirascope.llm.providers.base import _utils
@@ -333,6 +333,29 @@ def test_encode_tool_output_content_models_and_protocols() -> None:
         _utils.encode_tool_output_content(nested)
         == '{"model": {"name": "test", "count": 3}}'
     )
+
+
+def test_encode_tool_output_preserves_json_serializers() -> None:
+    class Duration(BaseModel):
+        seconds: int
+
+        @field_serializer("seconds", when_used="json")
+        def format_seconds(self, value: int) -> str:
+            return f"{value}s"
+
+    result = {"duration": Duration(seconds=4)}
+    assert (
+        _utils.encode_tool_output_content(result) == '{"duration": {"seconds": "4s"}}'
+    )
+    assert _utils.encode_tool_output_response(result) == {"duration": {"seconds": "4s"}}
+
+
+def test_encode_tool_output_model_dump_only() -> None:
+    class Result:
+        def model_dump(self) -> dict[str, int]:
+            return {"count": 3}
+
+    assert _utils.encode_tool_output_response(Result()) == {"count": 3}
 
 
 def test_encode_tool_output_content_unserializable_falls_back_to_text() -> None:
