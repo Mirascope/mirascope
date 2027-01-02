@@ -5,7 +5,10 @@ from typing import Literal
 from unittest.mock import MagicMock, patch
 
 import pytest
-from openai import RateLimitError as OpenAIRateLimitError
+from openai import (
+    APIStatusError as OpenAIAPIStatusError,
+    RateLimitError as OpenAIRateLimitError,
+)
 from openai.types.chat import ChatCompletion, ChatCompletionChunk
 
 from mirascope import llm
@@ -410,3 +413,53 @@ def test_decode_response_empty_tool_arguments() -> None:
         llm.ToolCall(id="call_2", name="whitespace_args_tool", args="{}"),
         llm.ToolCall(id="call_3", name="normal_args_tool", args='{"x": 1}'),
     ]
+
+
+def test_call_payment_required_error() -> None:
+    """402 from an OpenAI-compatible provider maps to PaymentRequiredError.
+
+    Providers such as DeepSeek return 402 Insufficient Balance, which the
+    OpenAI SDK surfaces as plain APIStatusError (no dedicated subclass).
+    """
+    model = llm.Model("openai/gpt-4o:completions")
+    provider = model.provider
+    assert isinstance(provider, OpenAIProvider)
+    completions_provider = provider._completions_provider  # pyright: ignore[reportPrivateUsage]
+
+    with patch.object(
+        completions_provider.client.chat.completions,
+        "create",
+        side_effect=OpenAIAPIStatusError(
+            "Insufficient Balance",
+            response=MagicMock(status_code=402),
+            body=None,
+        ),
+    ):
+        with pytest.raises(llm.PaymentRequiredError) as exc_info:
+            model.call("test")
+
+        assert exc_info.value.status_code == 402
+        assert isinstance(exc_info.value.__cause__, OpenAIAPIStatusError)
+
+
+def test_call_unknown_status_error_preserves_status_code() -> None:
+    """Unmapped APIStatusError codes surface as APIError with status_code kept."""
+    model = llm.Model("openai/gpt-4o:completions")
+    provider = model.provider
+    assert isinstance(provider, OpenAIProvider)
+    completions_provider = provider._completions_provider  # pyright: ignore[reportPrivateUsage]
+
+    with patch.object(
+        completions_provider.client.chat.completions,
+        "create",
+        side_effect=OpenAIAPIStatusError(
+            "I'm a teapot",
+            response=MagicMock(status_code=418),
+            body=None,
+        ),
+    ):
+        with pytest.raises(llm.APIError) as exc_info:
+            model.call("test")
+
+        assert type(exc_info.value) is llm.APIError
+        assert exc_info.value.status_code == 418
