@@ -1,7 +1,8 @@
-import { describe, it, expect } from "vitest";
 /**
  * Tests for Format class and utilities.
  */
+import Ajv from "ajv/dist/2020";
+import { describe, it, expect } from "vitest";
 import { z } from "zod";
 
 import type { ToolParameterSchema } from "@/llm/tools/tool-schema";
@@ -446,6 +447,36 @@ describe("non-object schema wrapping", () => {
     const toolSchema = format!.createToolSchema();
     expect(toolSchema.parameters.properties).toHaveProperty("output");
     expect(toolSchema.parameters.required).toEqual(["output"]);
+  });
+
+  it("keeps $defs at the root, where references are resolved from", () => {
+    const Author = z.object({ name: z.string() }).meta({ id: "Author" });
+    const Comment = z.object({
+      text: z.string(),
+      get replies() {
+        return z.array(Comment);
+      },
+    });
+    const author = { name: "Jane Austen" };
+    const comment = { text: "a", replies: [{ text: "b", replies: [] }] };
+
+    for (const [zodSchema, output] of [
+      [z.array(Author), [author]],
+      [z.array(Comment), [comment]],
+      [z.nullable(Comment), comment],
+    ] as const) {
+      const format = resolveFormat(zodSchema, "tool")!;
+
+      for (const schema of [
+        format.schema,
+        format.createToolSchema().parameters,
+      ]) {
+        // Compiling fails if a reference can't be resolved
+        const validate = new Ajv().compile(schema);
+        expect(validate({ output })).toBe(true);
+        expect(validate({ output: [{ other: 1 }] })).toBe(false);
+      }
+    }
   });
 
   it("wraps Zod 3 mock non-object schema", () => {

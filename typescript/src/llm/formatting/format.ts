@@ -554,14 +554,19 @@ export function extractSchemaFromZod(zodSchema: ZodLike): ExtractedSchema {
 function wrapNonObjectSchema(
   innerSchema: Record<string, unknown>,
 ): ExtractedSchema {
+  // References like `#/$defs/Book` are resolved from the root of the wrapper
+  const { $defs, ...output } = innerSchema;
   return {
     schema: {
       type: "object",
       properties: {
-        [WRAP_KEY]: innerSchema as { type?: string; description?: string },
+        [WRAP_KEY]: output as { type?: string; description?: string },
       },
       required: [WRAP_KEY],
       additionalProperties: false,
+      ...($defs !== undefined && {
+        $defs: $defs as ToolParameterSchema["$defs"],
+      }),
     },
     unwrapKey: WRAP_KEY,
   };
