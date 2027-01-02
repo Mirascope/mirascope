@@ -249,3 +249,63 @@ def test_tool_call_cannot_skip_a_required_positional_only_argument() -> None:
     assert isinstance(output.error, llm.ToolExecutionError)
     assert isinstance(output.error.tool_exception, TypeError)
     assert "first" in str(output.error.tool_exception)
+
+
+def test_variadic_tool_arguments() -> None:
+    @llm.tool
+    def join_cities(*cities: City, **scores: int) -> str:
+        return ", ".join(
+            f"{city.name}={scores.get(city.name.lower(), 0)}" for city in cities
+        )
+
+    assert join_cities.parameters.properties["cities"]["type"] == "array"
+    assert join_cities.parameters.required == []
+    additional = join_cities.parameters.additionalProperties
+    assert isinstance(additional, dict)
+    assert additional["type"] == "integer"
+
+    call = llm.ToolCall(
+        id="variadic",
+        name=join_cities.name,
+        args='{"cities": [{"name": "Paris"}, {"name": "Berlin"}], "paris": 3}',
+    )
+    output = join_cities.execute(call)
+    assert output.error is None
+    assert output.result == "Paris=3, Berlin=0"
+
+    empty = join_cities.execute(
+        llm.ToolCall(id="empty", name=join_cities.name, args="{}")
+    )
+    assert empty.error is None
+    assert empty.result == ""
+
+    not_array = join_cities.execute(
+        llm.ToolCall(
+            id="not-array",
+            name=join_cities.name,
+            args='{"cities": {"name": "Paris"}}',
+        )
+    )
+    assert isinstance(not_array.error, llm.ToolExecutionError)
+    assert isinstance(not_array.error.tool_exception, TypeError)
+
+
+def test_variadic_tool_arguments_after_regular_parameters() -> None:
+    @llm.tool
+    def label_cities(prefix: str, *cities: City, **visits: City) -> str:
+        names = ",".join(city.name for city in cities)
+        visited = ",".join(f"{key}={city.name}" for key, city in visits.items())
+        return f"{prefix}{names}|{visited}"
+
+    output = label_cities.execute(
+        llm.ToolCall(
+            id="mixed-variadic",
+            name=label_cities.name,
+            args=(
+                '{"prefix": ">", "cities": [{"name": "Paris"}],'
+                ' "home": {"name": "Rome"}}'
+            ),
+        )
+    )
+    assert output.error is None
+    assert output.result == ">Paris|home=Rome"

@@ -243,6 +243,8 @@ class ToolSchema(Generic[ToolFnT]):
         param_descriptions = _parse_docstring_params(fn.__doc__)
 
         field_definitions: dict[str, tuple[Any, Any]] = {}
+        additional_properties: bool | dict[str, Any] = False
+        extra_defs: dict[str, dict[str, Any]] = {}
         hints = get_type_hints(fn, include_extras=True)
         signature = inspect.signature(fn)
 
@@ -256,6 +258,18 @@ class ToolSchema(Generic[ToolFnT]):
             # For context tools, skip the first non-self/cls parameter (the context parameter)
             if is_context_tool and not context_param_skipped:
                 context_param_skipped = True
+                continue
+
+            if param.kind is inspect.Parameter.VAR_KEYWORD:
+                # **kwargs values are described by additionalProperties rather
+                # than a named property.
+                kwargs_type = hints.get(param.name, Any)
+                if kwargs_type is Any:
+                    additional_properties = True
+                else:
+                    kwargs_schema = TypeAdapter(kwargs_type).json_schema()
+                    extra_defs.update(kwargs_schema.pop("$defs", {}))
+                    additional_properties = kwargs_schema
                 continue
 
             param_type = hints.get(param.name, Any)
@@ -278,6 +292,19 @@ class ToolSchema(Generic[ToolFnT]):
                 if arg.name == param.name:
                     docstring_description = arg.description
                     break
+
+            if param.kind is inspect.Parameter.VAR_POSITIONAL:
+                # *args is exposed as an array property and expanded back into
+                # positional arguments when the tool call is executed.
+                field_definitions[field_name] = (
+                    list[param_type],
+                    Field(
+                        default_factory=list,
+                        alias=field_alias,
+                        description=docstring_description,
+                    ),
+                )
+                continue
 
             if get_origin(param_type) is Annotated:
                 args = get_args(param_type)
@@ -316,10 +343,11 @@ class ToolSchema(Generic[ToolFnT]):
         parameters = ToolParameterSchema(
             properties=schema.get("properties", {}),
             required=schema.get("required", []),
-            additionalProperties=False,
+            additionalProperties=additional_properties,
         )
-        if "$defs" in schema:
-            parameters.defs = schema["$defs"]
+        defs = {**extra_defs, **schema.get("$defs", {})}
+        if defs:
+            parameters.defs = defs
 
         return cls(
             fn=cast(ToolFnT, fn),
@@ -342,10 +370,17 @@ class ToolSchema(Generic[ToolFnT]):
     @cached_property
     def _argument_adapters(self) -> dict[str, TypeAdapter[Any]]:
         """Cache converters for annotated, LLM-provided parameters."""
+        parameters = inspect.signature(self.fn).parameters
         return {
             name: TypeAdapter(annotation)
             for name, annotation in get_type_hints(self.fn, include_extras=True).items()
             if name in self.parameters.properties
+            and name in parameters
+            and parameters[name].kind
+            not in (
+                inspect.Parameter.VAR_POSITIONAL,
+                inspect.Parameter.VAR_KEYWORD,
+            )
         }
 
     @cached_property
@@ -357,6 +392,30 @@ class ToolSchema(Generic[ToolFnT]):
             if param.kind is inspect.Parameter.POSITIONAL_ONLY
             and param.name in self.parameters.properties
         )
+
+    @cached_property
+    def _variadic_parameters(
+        self,
+    ) -> tuple[inspect.Parameter | None, inspect.Parameter | None]:
+        """Find the *args/**kwargs parameters, if the tool declares them."""
+        var_positional: inspect.Parameter | None = None
+        var_keyword: inspect.Parameter | None = None
+        for param in inspect.signature(self.fn).parameters.values():
+            if param.kind is inspect.Parameter.VAR_POSITIONAL:
+                var_positional = param
+            elif param.kind is inspect.Parameter.VAR_KEYWORD:
+                var_keyword = param
+        return var_positional, var_keyword
+
+    @cached_property
+    def _variadic_adapters(self) -> dict[str, TypeAdapter[Any]]:
+        """Cache converters for variadic parameter element/value types."""
+        hints = get_type_hints(self.fn, include_extras=True)
+        return {
+            param.name: TypeAdapter(hints[param.name])
+            for param in self._variadic_parameters
+            if param is not None and param.name in hints
+        }
 
     def _parse_args(self, tool_call: ToolCall) -> tuple[list[Any], dict[str, Any]]:
         """Decode tool arguments while retaining their annotated Python types."""
@@ -386,6 +445,48 @@ class ToolSchema(Generic[ToolFnT]):
                     )
                 else:
                     args.append(param.default)
+
+            var_positional, var_keyword = self._variadic_parameters
+            if var_positional is not None and var_positional.name in kwargs:
+                # Bind parameters before *args positionally so the expanded
+                # values do not shift into their slots.
+                for param in inspect.signature(self.fn).parameters.values():
+                    if param.name == var_positional.name:
+                        break
+                    if (
+                        param.kind is inspect.Parameter.POSITIONAL_OR_KEYWORD
+                        and param.name in self.parameters.properties
+                    ):
+                        if param.name in kwargs:
+                            args.append(kwargs.pop(param.name))
+                        elif param.default is inspect.Parameter.empty:
+                            raise TypeError(
+                                "Missing required positional tool argument: "
+                                f"{param.name!r}"
+                            )
+                        else:
+                            args.append(param.default)
+                raw_values = kwargs.pop(var_positional.name)
+                if not isinstance(raw_values, list):
+                    raise TypeError(
+                        f"Variadic tool argument {var_positional.name!r} must be an array"
+                    )
+                values = cast(list[Any], raw_values)
+                adapter = self._variadic_adapters.get(var_positional.name)
+                args.extend(
+                    adapter.validate_json(json.dumps(value))
+                    if adapter is not None
+                    else value
+                    for value in values
+                )
+            if var_keyword is not None:
+                adapter = self._variadic_adapters.get(var_keyword.name)
+                if adapter is not None:
+                    for name in list(kwargs):
+                        if name not in self.parameters.properties:
+                            kwargs[name] = adapter.validate_json(
+                                json.dumps(kwargs[name])
+                            )
 
         # Leave remaining omitted defaults and unexpected arguments to the callable.
         return args, kwargs
