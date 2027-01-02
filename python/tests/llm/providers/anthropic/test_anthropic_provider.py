@@ -5,6 +5,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 from anthropic import (
+    APIStatusError as AnthropicAPIStatusError,
     RateLimitError as AnthropicRateLimitError,
     types as anthropic_types,
 )
@@ -288,3 +289,34 @@ def test_decode_stream_usage_keeps_omitted_start_counts() -> None:
     assert sum(chunk.output_tokens for chunk in usage_chunks) == 15
     assert sum(chunk.cache_read_tokens for chunk in usage_chunks) == 45
     assert sum(chunk.cache_write_tokens for chunk in usage_chunks) == 6
+
+
+def test_stream_payment_required_error() -> None:
+    """402 APIStatusError is re-wrapped as PaymentRequiredError with status kept."""
+    mock_stream_manager = MagicMock()
+    mock_stream = MagicMock()
+    mock_stream_manager.__enter__.return_value = mock_stream
+
+    def raise_payment_required() -> NoReturn:
+        raise AnthropicAPIStatusError(
+            "Insufficient balance",
+            response=MagicMock(status_code=402),
+            body=None,
+        )
+
+    mock_stream._raw_stream.__iter__ = lambda self: raise_payment_required()
+
+    model = llm.Model("anthropic/claude-sonnet-4-0")
+    provider = model.provider
+    assert isinstance(provider, AnthropicProvider)
+
+    with patch.object(
+        provider.client.messages, "stream", return_value=mock_stream_manager
+    ):
+        response = model.stream("test")
+
+        with pytest.raises(llm.PaymentRequiredError) as exc_info:
+            response.finish()
+
+        assert exc_info.value.status_code == 402
+        assert isinstance(exc_info.value.__cause__, AnthropicAPIStatusError)

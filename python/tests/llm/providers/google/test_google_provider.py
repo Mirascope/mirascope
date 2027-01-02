@@ -216,6 +216,13 @@ def test_map_google_error_permission_denied() -> None:
     assert result == llm.PermissionError
 
 
+def test_map_google_error_payment_required() -> None:
+    """Test that 402 errors map to PaymentRequiredError."""
+    error = GoogleClientError(402, {"error": {"message": "Insufficient balance"}})
+    result = map_google_error(error)
+    assert result == llm.PaymentRequiredError
+
+
 def test_map_google_error_not_found() -> None:
     """Test that 404 errors map to NotFoundError."""
     error = GoogleClientError(404, {"error": {"message": "Not found"}})

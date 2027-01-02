@@ -12,6 +12,7 @@ from ....exceptions import (
     BadRequestError,
     ConnectionError,
     NotFoundError,
+    PaymentRequiredError,
     PermissionError,
     ProviderError,
     RateLimitError,
@@ -33,6 +34,8 @@ def map_google_error(e: Exception) -> type[ProviderError]:
     # Authentication errors (401) or 400 with "API key not valid"
     if e.code == 401 or (e.code == 400 and "API key not valid" in str(e)):
         return AuthenticationError
+    if e.code == 402:
+        return PaymentRequiredError
     if e.code == 403:
         return PermissionError
     if e.code == 404:

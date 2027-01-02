@@ -19,6 +19,7 @@ All exceptions inherit from `llm.Error`. Indentation shows the hierarchy:
 | ↳ `llm.ProviderError` | Base class for errors originating from provider SDKs (has `provider`, `original_exception`) |
 | &emsp;↳ `llm.APIError` | Base class for HTTP-level API errors (has `status_code` attribute) |
 | &emsp;&emsp;↳ `llm.AuthenticationError` | Invalid or missing API key (401) |
+| &emsp;&emsp;↳ `llm.PaymentRequiredError` | Insufficient balance or payment required (402) |
 | &emsp;&emsp;↳ `llm.PermissionError` | Valid key but insufficient permissions (403) |
 | &emsp;&emsp;↳ `llm.BadRequestError` | Malformed request or invalid parameters (400, 422) |
 | &emsp;&emsp;↳ `llm.NotFoundError` | Model or resource doesn't exist (404) |

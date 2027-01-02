@@ -75,6 +75,24 @@ class AuthenticationError(APIError):
         )
 
 
+class PaymentRequiredError(APIError):
+    """Raised for payment/balance failures (402, e.g. insufficient balance)."""
+
+    def __init__(
+        self,
+        message: str,
+        provider: "ProviderId",
+        status_code: int | None = None,
+        original_exception: Exception | None = None,
+    ) -> None:
+        super().__init__(
+            message,
+            provider,
+            status_code=status_code or 402,
+            original_exception=original_exception,
+        )
+
+
 class PermissionError(APIError):
     """Raised for permission/authorization failures (403)."""
 
