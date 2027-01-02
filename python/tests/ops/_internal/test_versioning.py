@@ -1237,7 +1237,7 @@ async def test_versioned_async_context_call(
                 "mirascope.fn.is_async": True,
                 "mirascope.trace.arg_types": '{"ctx":"llm.Context[str]","genre":"str"}',
                 "mirascope.trace.arg_values": '{"ctx":{"deps":"As a librarian,"},"genre":"mystery"}',
-                "mirascope.version.hash": "79085c0ac8178f3ae453795c87e509b7738abc1b1dcf58b045137c5cfe7e7923",
+                "mirascope.version.hash": "7d030c94608d2708996a4e9e2af46a1d484b002fc2b1333f68e3825971f39941",
                 "mirascope.version.signature_hash": "ae19bdc73bdb0f93f143b7df3c8cead8efc708c74688fcf000de53be729c5e96",
                 "mirascope.version.version": "1.0",
                 "mirascope.response.provider_id": "openai",

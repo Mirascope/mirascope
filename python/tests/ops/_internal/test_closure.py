@@ -70,6 +70,8 @@ from .closure_test_functions import (
 )
 from .closure_test_functions.main import (
     Chatbot,
+    async_closure_fn,
+    async_fn_inside_class_fn,
     empty_body_fn_docstrings,
     fn_using_random_module,
     fn_using_time_module,
@@ -1549,4 +1551,56 @@ def version_first_multi_decorator_fn() -> str:
     )
     assert "@version" not in closure.code
     assert "@test_decorator" in closure.code
+    assert closure.dependencies == snapshot({})
+
+
+def test_async_closure_fn() -> None:
+    """Test closure collection for async functions, decorators, and scoping."""
+    closure = Closure.from_fn(async_closure_fn)
+    assert closure.code == snapshot(
+        """\
+from collections.abc import Callable
+from typing import Any, TypeVar
+
+async_shared_config = "prod"
+_F = TypeVar("_F", bound=Callable[..., Any])
+
+
+async def imported_async_fn() -> str:
+    return "Hello, async world!"
+
+
+def async_passthrough_decorator(fn: _F) -> _F:
+    return fn
+
+
+@async_passthrough_decorator
+async def async_closure_fn(async_shadow_var: str) -> str:
+    result = await imported_async_fn()
+    return f"{async_shared_config}:{async_shadow_var}:{result}"
+"""
+    )
+    assert closure.dependencies == snapshot({})
+
+
+def test_async_fn_inside_class_fn() -> None:
+    """Test closure collection for classes with async methods."""
+    closure = Closure.from_fn(async_fn_inside_class_fn)
+    assert closure.code == snapshot(
+        """\
+async def imported_async_fn() -> str:
+    return "Hello, async world!"
+
+
+class AsyncFnInsideClass:
+    async def run(self) -> str:
+        import json
+
+        return json.dumps({"msg": await imported_async_fn()})
+
+
+async def async_fn_inside_class_fn() -> str:
+    return await AsyncFnInsideClass().run()
+"""
+    )
     assert closure.dependencies == snapshot({})

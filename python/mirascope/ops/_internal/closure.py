@@ -367,12 +367,15 @@ class _GlobalAssignmentCollector(ast.NodeVisitor):
         self.current_function = None
         self.current_class = None
 
-    def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
+    def visit_FunctionDef(self, node: ast.FunctionDef | ast.AsyncFunctionDef) -> None:
         """Tracks function scope while visiting."""
         old_function = self.current_function
         self.current_function = node
         self.generic_visit(node)
         self.current_function = old_function
+
+    def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> None:
+        self.visit_FunctionDef(node)
 
     def visit_ClassDef(self, node: ast.ClassDef) -> None:
         """Tracks class scope while visiting."""
@@ -405,7 +408,7 @@ def _collect_parameter_names(tree: ast.Module) -> set[str]:
     """Returns set of all parameter names from functions in the AST."""
     params = set()
     for node in ast.walk(tree):
-        if isinstance(node, ast.FunctionDef):
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
             for arg in node.args.args:
                 params.add(arg.arg)
             for arg in node.args.kwonlyargs:
@@ -492,7 +495,7 @@ class _DefinitionCollector(ast.NodeVisitor):
                 ):
                     self.definitions_to_include.append(definition)
 
-    def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
+    def visit_FunctionDef(self, node: ast.FunctionDef | ast.AsyncFunctionDef) -> None:
         """Collects function definitions and their decorators."""
         for decorator_node in node.decorator_list:
             self._process_decorator(decorator_node)
@@ -502,6 +505,9 @@ class _DefinitionCollector(ast.NodeVisitor):
             self.definitions_to_analyze.append(nested_func)
 
         self.generic_visit(node)
+
+    def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> None:
+        self.visit_FunctionDef(node)
 
     def visit_ClassDef(self, node: ast.ClassDef) -> None:
         """Collects class definitions and their type annotations."""
@@ -517,7 +523,7 @@ class _DefinitionCollector(ast.NodeVisitor):
                         ) and candidate not in self.definitions_to_include:
                             self.definitions_to_include.append(candidate)
             for item in node.body:
-                if isinstance(item, ast.FunctionDef) and (
+                if isinstance(item, ast.FunctionDef | ast.AsyncFunctionDef) and (
                     definition := getattr(class_def, item.name, None)
                 ):
                     self.definitions_to_analyze.append(definition)
@@ -982,7 +988,9 @@ class _DependencyCollector:
             self._map_child_to_parent(child_to_parent, tree)
 
             for node in ast.walk(tree):
-                if isinstance(node, ast.FunctionDef | ast.ClassDef):
+                if isinstance(
+                    node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef
+                ):
                     parent = child_to_parent.get(node)
                     if isinstance(parent, ast.Module):
                         local_names.add(node.name)
